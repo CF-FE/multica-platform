@@ -1,0 +1,14 @@
+{
+  "workspace":"1ead88ae-e265-54f9-8e74-d535c08a0741",
+  "project":"690fad9a-72fb-5528-84f1-77742fd8e492",
+  "instance":"fixture",
+  "lead":"7f44fecf-ac0a-5c85-a494-e9d49ac41cd5",
+  "designer":"c2fbea67-6c04-55de-ba3b-fb2014a10c37",
+  "reviewers":["ed4960a3-f977-5ce7-9ba3-958785a7d460","c2461c77-afa1-5ad5-8df5-c827190b65c5","c2763e19-edfd-536c-bd74-cae972b71dd4","182f4f62-4c38-5f32-b414-b290c7588cf4"],
+  "approver":"1ea34693-3aa2-5a13-b1ea-91d39671a080",
+  "attestor":"g8-private-approval",
+  "issue_base":"https://multica.example.invalid/issues",
+  "entry":"$HOME/.config/decision-service/fanren-cover/cover-cycle",
+  "enabled_at":"2026-01-11T08:32:43Z",
+  "enabled":false
+}
