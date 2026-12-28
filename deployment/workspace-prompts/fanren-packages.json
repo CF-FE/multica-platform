@@ -1,0 +1,70 @@
+{
+  "version": "project-packages/1",
+  "workspace": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+  "project": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+  "revision": "4672c12543b91f2d02f18399c7054941c6b3d643",
+  "repository": "git@github.com:CF-FE/fanren-work.git",
+  "packages": {
+    "fanren-script": {
+      "tree": "c238b65c1628e8287f0b1fbd7a2f1af35c215414da27d9bac1ebdcf5c62f28c7",
+      "review": "5d02cec1ecb649b56f055e09967345546d3b041a0936e09c96003988eff152c3",
+      "files": []
+    },
+    "fanren-assembly": {
+      "tree": "822c825ee9192a072b279a469e0e9879fe0771a72d57418c0a868f7581d0fcb1",
+      "review": "ccb82a2dd8741c5d13daf1ccf07485d39e94a7634b93a027bc31cbd5d8aada57",
+      "files": []
+    },
+    "fanren-subtitle": {
+      "tree": "ac8818326952aea43e97c4fad6ea8e0425cc7b8dca4ca6466971220a2385ce67",
+      "review": "408887c31346d2ae81ae899425770802fcc511bc2a1aaa6616540ac594432844",
+      "files": [
+        "scripts/check_srt.py"
+      ]
+    },
+    "fanren-visual": {
+      "tree": "ec7975a7fae7159b3ae66fa9f864417ec87ae91e2830bce75280579f36fe7962",
+      "review": "ab8e41d689b41c319bfda2f333868f6ea7953f31491e17f100c67a04e55b9afd",
+      "files": []
+    },
+    "fanren-audio": {
+      "tree": "4e38ff243059da0d87eb4bfeda7d5ebeaa859146768487031ea1386ff8bafe75",
+      "review": "ef0404317f3057f9891dd1798e7af127387604e1904ffc4991c471d1906949fb",
+      "files": []
+    }
+  },
+  "roles": {
+    "956acca2-b8a6-4c52-92fa-3718de77abb7": {
+      "fanren-script": "review",
+      "fanren-assembly": "review",
+      "fanren-subtitle": "review",
+      "fanren-visual": "review",
+      "fanren-audio": "full"
+    },
+    "189a1c3e-0601-4926-94a9-43ddb51cbc15": {
+      "fanren-script": "review",
+      "fanren-assembly": "full",
+      "fanren-subtitle": "full",
+      "fanren-visual": "review",
+      "fanren-audio": "review"
+    },
+    "ebe008e0-c3bf-455a-856c-453dcd34d0bd": {
+      "fanren-script": "review",
+      "fanren-assembly": "review",
+      "fanren-subtitle": "review",
+      "fanren-visual": "review",
+      "fanren-audio": "review"
+    },
+    "57fee1c5-429c-4f28-86a6-1194def8b3bd": {
+      "fanren-script": "review",
+      "fanren-assembly": "review",
+      "fanren-subtitle": "review",
+      "fanren-visual": "review",
+      "fanren-audio": "review"
+    }
+  },
+  "reader": {
+    "path": "deployment/dsh-ops/fanren_skill_read.py",
+    "sha256": "0a2086b4e69736b60b978bf077d76557d67cef11151d1c42ee2722fc085a0556"
+  }
+}

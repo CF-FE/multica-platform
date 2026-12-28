@@ -1,0 +1,7 @@
+{
+  "version": "qwen2.5-omni-7b-q4_k_m.mtmd-cpu.v1",
+  "runtime": "D:/fanren-work/_preparation/issue2-listening-local-20261104-1323/runtime",
+  "models": "D:/fanren-work/_preparation/issue2-listening-local-20261104-1323/models",
+  "python": "D:/fanren-work/_preparation/asr-qa-sensevoice-cpu-20261031-1/venv/Scripts/python.exe",
+  "nvml": "C:\\Windows\\System32\\nvml.dll"
+}

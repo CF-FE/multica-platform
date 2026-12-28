@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "workspace": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+  "folder": "10a5c090-f38a-4085-bad1-44c40115ba56",
+  "pages": {
+    "docs/v3/contracts/delivery.md": "a3212dd9-112d-47fd-a81c-34d459101c42"
+  },
+  "previous": {
+    "a3212dd9-112d-47fd-a81c-34d459101c42": "0fb6d6ef8ce2bd15d7177c3ebd6ab3f798d345c3fee9447c5d4f76f9dfd3ded9"
+  },
+  "projects": {
+    "fanren-work": "c4f7a5635d5efdbb7c13d19d1478f5d2ea44bb98a21be6ff0c330eefaf0a2e5d"
+  }
+}

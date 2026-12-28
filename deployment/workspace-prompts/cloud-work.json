@@ -1,0 +1,49 @@
+{
+  "workspace": "e25be43b-82b6-419d-9085-bb5c5700b1af",
+  "quality_team": "a6e2a426-e1d8-4e2d-ae90-118567d5f536",
+  "attachment": {
+    "agent": "57fee1c5-429c-4f28-86a6-1194def8b3bd",
+    "runtime": "0a8c9a53-f0ba-4d4e-b872-89ba55d8a1ec"
+  },
+  "workflows": {
+    "standard": "6bae7989-b4f7-4e05-bc27-72b86fafd449",
+    "decision": "422a6ad6-9fd3-4d77-bebf-f394d439fa12"
+  },
+  "projects": {
+    "../../../fanren-work": {
+      "workflows": [
+        "4a2e1770-6805-458e-9fca-13a026a21a6d"
+      ],
+      "dsh": {
+        "57fee1c5-429c-4f28-86a6-1194def8b3bd": [
+          "dsh-ops/audio-review-instructions.md",
+          "workspace-prompts/dsh-reviewer-fanren.txt"
+        ],
+        "d38e8d44-5d4b-4c02-9377-c77aa7abbba5": [
+          "workspace-prompts/dsh-reviewer-fanren.txt"
+        ]
+      },
+      "sha256": {
+        "dsh-ops/audio-review-instructions.md": "3a978dd2dbc4c6f589ba0fa3510bf5c67c84999e91da2fe2deecbde1e3549216",
+        "workspace-prompts/delivery-handoff.json": "3b8be9672930f9f2f88600d4658192c18fe5c67799ab7acc550ecc9a090dceae",
+        "workspace-prompts/dsh-reviewer-fanren.txt": "6dbf74fc187c0ed8721ba68291d018241c6ef721de13cc4848429ebf184bd7d4",
+        "workspace-prompts/mac-reviewer.txt": "5f2666e9e726795a142a9f72c62b4554ba5485115e940c8ce76683ee3c421a4c",
+        "workspace-prompts/quality-routing.txt": "1e4ba3c0a7c86ecf498d9f018ef71615452c80dc5dea0010e6bb5f8d68b76e00",
+        "workspace-prompts/review-workflows.json": "798448d5277cf958ad52ff5d598333164c1e52a4a84fd5cc98992b85f6392e74"
+      }
+    }
+  },
+  "project_ids": {
+    "6bae7989-b4f7-4e05-bc27-72b86fafd449": [
+      "4d681ef7-932e-4308-ac50-547a7b88929c",
+      "16acb46e-a9ec-4171-864c-d5b56c73629e"
+    ],
+    "4a2e1770-6805-458e-9fca-13a026a21a6d": [
+      "be3d81b3-9bbd-4b58-98f6-6180911cea96",
+      "475b0f30-b363-428f-85ac-d95fc12fa1ee"
+    ],
+    "422a6ad6-9fd3-4d77-bebf-f394d439fa12": [
+      "89b40951-f5ce-4e55-9764-93e1fc6b42b3"
+    ]
+  }
+}
