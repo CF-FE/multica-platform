@@ -2,7 +2,7 @@
   "version": "project-packages/1",
   "workspace": "e25be43b-82b6-419d-9085-bb5c5700b1af",
   "project": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
-  "revision": "4672c12543b91f2d02f18399c7054941c6b3d643",
+  "revision": "50b7a2512c8b1a0591de4af12e914baec0b11b77",
   "repository": "git@github.com:CF-FE/fanren-work.git",
   "packages": {
     "fanren-script": {
@@ -11,15 +11,19 @@
       "files": []
     },
     "fanren-assembly": {
-      "tree": "822c825ee9192a072b279a469e0e9879fe0771a72d57418c0a868f7581d0fcb1",
-      "review": "ccb82a2dd8741c5d13daf1ccf07485d39e94a7634b93a027bc31cbd5d8aada57",
-      "files": []
+      "tree": "c6f9a3576a725e0f8d92d1bcb3d1d71c521d8ccfbeb754e9d3bb9f3870598875",
+      "review": "c0844b2eea71fdac0226f80b0ab0064a9dbaa9eed4ea6de015444441d43acea7",
+      "files": [
+        "scripts/playback.py"
+      ]
     },
     "fanren-subtitle": {
-      "tree": "ac8818326952aea43e97c4fad6ea8e0425cc7b8dca4ca6466971220a2385ce67",
-      "review": "408887c31346d2ae81ae899425770802fcc511bc2a1aaa6616540ac594432844",
+      "tree": "66f695082b345de2b7f0686914adf31fb1f210d3dc0ca224f0e32b3fa2bb7601",
+      "review": "5a079589d1372cbd4bed1f90fc5b865b46dd2c051407aa49c5a446cb478360fc",
       "files": [
-        "scripts/check_srt.py"
+        "scripts/check_srt.py",
+        "scripts/locate.py",
+        "scripts/timeline.py"
       ]
     },
     "fanren-visual": {
@@ -65,6 +69,6 @@
   },
   "reader": {
     "path": "deployment/dsh-ops/fanren_skill_read.py",
-    "sha256": "0a2086b4e69736b60b978bf077d76557d67cef11151d1c42ee2722fc085a0556"
+    "sha256": "9e42df8bcd3207af586ce249de2a607db6f430e11527122742d5cea94dbcca23"
   }
 }
