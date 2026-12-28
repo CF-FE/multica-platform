@@ -4,71 +4,13 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
 import tempfile
 
-ROOT = Path("/Users/ghy/.config/decision-service/fanren-cover")
 HERE = Path(__file__).resolve().parent
-PYTHON = "/Users/ghy/work/github-ghy/decision-service/.venv/bin/python"
-PREVIOUS = b"ad10744f795881a3296a0f2c52183ad7cae3e4716dabb2be299ee5cbb75770ab\n"
-PACE_FILES = ("audio_pace.py", "audio_pace_policy.py", "dialogue_pace.py")
-FILES = (
-    "production_cycle/engine.py",
-    "production_cycle/entry.py",
-    "production_cycle/transport.py",
-    "fanren-audio/audio_cycle.py",
-    "fanren-cover/cover_cycle.py",
-    "fanren-cover/cycle.py",
-    "fanren-cover/assets.py",
-    "fanren-audio/pace_gate.py",
-    "production_cycle/fanren.py",
-    "production_cycle/history.py",
-    "production_cycle/evidence.py",
-    "production_cycle/handoff_trace.py",
-    "production_cycle/outcome.py",
-    "production_cycle/pause_repair.py",
-    "fanren-audio/pause_preview.py",
-    "fanren-audio/repair_review.py",
-    "fanren-audio/dispatch_guard.py",
-    "production_cycle/selection.py",
-    "fanren-audio/role_adapter.py",
-    "fanren-audio/role_package.py",
-    "fanren-audio/role_reader.py",
-    "fanren-audio/role_scopes.json",
-    "fanren-audio/role_first.py",
-    "fanren-audio/role_record.py",
-    "fanren-audio/role_window.py",
-    "fanren-audio/win_role.py",
-    "fanren-audio/role_cast.py",
-    "production_cycle/audio_integrity.py",
-    "fanren-audio/role_adopt.py",
-    "fanren-audio/win_assembly.py",
-    "fanren-audio/selection_plan.py",
-)
-NEW_AUDIO = ("fanren-audio/role_source.py","fanren-audio/managed_voice.py",
-             "fanren-audio/assembly/assembly_history.py")
-FILES += NEW_AUDIO
-PACE = Path("/Users/ghy/work/github-ghy/fanren-work/scripts")
-ORIGINAL = {
-    "audio-cycle": "fda219eb5c3f3081301259de02d5595fadd1d27732c5465349db0262cdd944ea",
-    "cover-cycle": "928a22e765983e375ba62c8620c5ad12f0b81be05c039e4d8741ce4a8d3f7346",
-    "run": "33d01a3fe7a4d667660b3d0a8726a37c07cc5d391e3962db3363f97895fd6dce",
-}
-DEPS = {
-    "cycle/audio_cycle.py": "ba386b8e88002220fc3f9210efb0143906330dc0bd40be2d905e7548530ae504",
-    "cycle/warm.py": "067f387f9879ff7ce7678a97e4368026f4bb125a3483ee70542bdf22c38cc850",
-    "cycle/settings.json": "d509bf0a9284f66a5b4577036ef83d4fcbdc73b4b03f0f67d1918d3d59c6a3ca",
-    "cover/cover_cycle.py": "6850b5bf84eabad3be45fa649603783200af2a142de59b5773cb86bf1a7540af",
-    "cover/entry.py": "a47d18cff4b2078884fce685f16686a630a5435ef5ccf193405da92ec08226b5",
-    "cover/cycle.py": "57da25cafbdfc74217920e19c682b2c940111876375a307a94cd3a6675ed0ee3",
-    "cover/assets.py": "d674268cab49a6269d339759961132d92025cb8bea41997cbfaa263973069c4d",
-    "releases/audio-independent-fa0a158/scripts/cover_outcome.py":
-        "5a22fa698b08cfdf4b778d58061a5fc0c0c8b0428f23889ff316c45af88dae47",
-    "releases/audio-independent-fa0a158/scripts/outcome_report_provenance.py":
-        "7847b564594f12b688dea2906775f3bf63da2c61aabf1b36ed90b557778177bf",
-}
 
 
 def check(ok, reason):
@@ -79,6 +21,77 @@ def check(ok, reason):
 def read(path):
     check(path.resolve() == path and path.is_file(), f"not a physical file: {path}")
     return path.read_bytes()
+
+
+def safe_relative(value):
+    return (isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_./-]+", value)
+            and all(part not in ("", ".", "..") for part in value.split("/")))
+
+
+def load_site(path):
+    """Only a platform-maintained sibling file may supply launcher and adapter bindings."""
+    def unique(pairs):
+        check(len(dict(pairs)) == len(pairs), "duplicate site setting")
+        return dict(pairs)
+    site = json.loads(read(path), object_pairs_hook=unique)
+    check(type(site["schema"]) is int and site["schema"] == 1, "unknown site schema")
+    check(isinstance(site["files"], list) and isinstance(site["project_files"], dict)
+          and isinstance(site["dependencies"], dict) and isinstance(site["original"], dict),
+          "invalid site manifest")
+    for key in ("root", "python"):
+        check(site[key].startswith("/") and safe_relative(site[key][1:]), "unsafe launcher path")
+    for pin in (site["baseline"], site["previous"], site["candidate"],
+                *site["original"].values(), *site["dependencies"].values()):
+        check(re.fullmatch("[0-9a-f]{64}", pin), "invalid site pin")
+    names = [*site["files"], *site["project_files"]]
+    check(len(names) == len(set(names)) and site["private_input"] in site["files"],
+          "duplicate or missing adapter input")
+    check(set(site["original"]) == {"run", "audio-cycle", "cover-cycle"} and site["dependencies"],
+          "incomplete legacy launcher binding")
+    for name in (*names, *site["project_files"].values(), *site["dependencies"]):
+        check(safe_relative(name), "unsafe adapter path")
+    return site
+
+
+SITE = load_site(HERE/"mac-work.json")
+ROOT = Path(SITE["root"])
+PYTHON = SITE["python"]
+PREVIOUS = (SITE["previous"] + "\n").encode()
+ORIGINAL = SITE["original"]
+DEPS = SITE["dependencies"]
+
+
+def assemble(site, deployment, projects, private):
+    """Use the original ordered manifest. Never import a module to inspect a candidate."""
+    files = {n: read(private if n == site["private_input"] else deployment/n)
+             for n in site["files"]}
+    for name, source in site["project_files"].items():
+        files[name] = read(projects/source)
+    check(release_id(files.items()) == site["candidate"], "candidate differs from reviewed site manifest")
+    return files
+
+
+def candidate():
+    return assemble(SITE, HERE.parent, HERE.parents[2], HERE.parent/SITE["private_input"])
+
+
+def compare_active(site, root, deployment, projects):
+    """Read-only comparison. The baseline input is never staged into a new release."""
+    base = root/"production"
+    first = read(base/"active")
+    current = first.decode().strip()
+    check(current in (site["baseline"], site["candidate"]), "unregistered active release")
+    folder = base/current
+    names = [*site["files"], *site["project_files"]]
+    actual = {n: read(folder/n) for n in names}
+    check(release_id(actual.items()) == current, "active release digest mismatch")
+    for path in folder.rglob("*"):
+        check(not path.is_symlink() and (path.is_dir() or path.relative_to(folder).as_posix() in actual),
+              "unexpected active release entry")
+    proposed = assemble(site, deployment, projects, folder/site["private_input"])
+    check(first == read(base/"active"), "active release changed during inspection")
+    return dict(active=current, candidate=site["candidate"], count=len(names),
+                changed=[n for n in actual if proposed[n] != actual[n]])
 
 
 def put(path, body, mode=0o600):
@@ -151,6 +164,7 @@ def audit(root, entry):
 def deploy(root, action):
     if root == ROOT and action in ("rollback", "restore-previous"):
         raise RuntimeError("previous Mac writer lacks Guard enforcement; stop new work and deploy a guarded fix")
+    files = candidate()  # Missing or changed inputs must fail before creating a stage or lock.
     base = root/"production"
     check(base.resolve() == base and root.resolve() == root, "linked release root")
     stage = action == "stage"
@@ -166,9 +180,6 @@ def deploy(root, action):
             check(sha256(read(root/"audio-speed-bridge/audio_speed_slots.py")).hexdigest()
                   == "f6bd98f6a134e502410eca177ac858d8cb325fb2b0015adab2829da54ebe1156",
                   "verify the installed Mac managed dispatch callback before activation")
-        files = {n: read(HERE.parent/n) for n in FILES}
-        for n in PACE_FILES:
-            files["fanren-audio/pace/"+n] = read(PACE/n)
         revision = release_id(files.items())
         release = base/revision
         active = base/"active"
@@ -235,6 +246,9 @@ def deploy(root, action):
 
 if __name__ == "__main__":
     os.umask(0o077)
+    if sys.argv[1:] == ["compare"]:
+        print(json.dumps(compare_active(SITE, ROOT, HERE.parent, HERE.parents[2])))
+        sys.exit(0)
     if len(sys.argv) == 4 and sys.argv[1] == "_audit":
         import importlib.util
         root, identifier = Path(sys.argv[2]), sys.argv[3]

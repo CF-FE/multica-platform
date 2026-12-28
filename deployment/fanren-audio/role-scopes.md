@@ -1,6 +1,6 @@
 # 角色续制范围与正式选版
 
-> 本页记录既有接续能力，限已明确采用的原卡。新件从[项目分工](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/workspace-prompts/fanren-project.txt)和[专业契约](https://github.com/CF-FE/workflow-by-multica/tree/main/projects/fanren-work/docs/contracts/)选版，不沿旧例自动生产或恢复。
+> 本页记录既有接续能力，限已明确采用的原卡。新件从[项目分工](https://github.com/CF-FE/fanren-work/blob/main/deployment/workspace-prompts/fanren-project.txt)和[专业契约](https://github.com/CF-FE/fanren-work/tree/main/docs/contracts/)选版，不沿旧例自动生产或恢复。
 
 [原版运行与恢复记录](../../authorization/docs/windows-audio.md)
 
@@ -66,7 +66,7 @@ cycle="$HOME/.config/decision-service/fanren-cover/audio-cycle"
 "$cycle" role-check "$issue"
 ```
 
-新件按[受管配音说明](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/fanren-audio/host416.md)办理。下列签认步骤仅供已绑定原流程的在途件使用。统筹直接回复成员选版帖，具名交负责人，独占一行写 `sign-role 成员选版评论UUID`。原负责人 Run 主动执行上面的第一条命令，先在 Win 预检，再按卡和确认号生成稳定评论键，提交原附件、从原帖核回同一字节、按正式签认预检并提交。没有第二个发送者或额外轮询。丢回包先查原帖或原索引。进程中断时保留原签认，重入只核原号。需换 Run 时，由统筹在签认帖下具名交回原负责人，正文含 `adopt-role` 和签认评论 UUID，禁止再签。
+新件按[受管配音说明](https://github.com/CF-FE/fanren-work/blob/main/deployment/fanren-audio/host416.md)办理。下列签认步骤仅供已绑定原流程的在途件使用。统筹直接回复成员选版帖，具名交负责人，独占一行写 `sign-role 成员选版评论UUID`。原负责人 Run 主动执行上面的第一条命令，先在 Win 预检，再按卡和确认号生成稳定评论键，提交原附件、从原帖核回同一字节、按正式签认预检并提交。没有第二个发送者或额外轮询。丢回包先查原帖或原索引。进程中断时保留原签认，重入只核原号。需换 Run 时，由统筹在签认帖下具名交回原负责人，正文含 `adopt-role` 和签认评论 UUID，禁止再签。
 
 单槽删停顿、删静音尾段的修复包须含 `source/槽ID.wav`、`review/槽ID.wav`、`manifest.json` 和 `cuts.json`。统筹在原包帖下定向交项目独审 DSH 或 OMP。随交接给出下列格式，只有独立复核确认删减关系时才在回件中写一行，另列听感及疑点。
 
@@ -97,6 +97,8 @@ REPAIR-REVIEW/1 {"slot":"槽ID","source_sha256":"原音摘要","review_sha256":"
 
 ## 发布、回退与证据
 
+以下仅记录历史安装步骤。当前版本先按[站点核验](../production_cycle/README.md#站点与适配器版源)只读比较，未经原卡授权不安装、不启用。
+
 从 multica-platform 根目录，先验证两仓同版源码及项目规则。在 Win 按内容摘要部署读取、首录与选版适配器，保留原 pace-v1，随后在 Mac 原目录暂存。切换前查在途、活动锁、待送及执行票。按原 Skill ID 和逐次修订号同步有变动的附件并复核挂载。
 
 ```sh
@@ -112,7 +114,7 @@ py=../decision-service/.venv/bin/python
 "$py" -IB deployment/fanren-audio/install_guard.py verify
 ```
 
-回退先停新并确认在途及两处待送为零，保留原卡回件、采用目录和旧认领。核对 [共享安装器](../production_cycle/install.py) 的 `PREVIOUS` 和宿主保留包。用 `"$py" -IB deployment/production_cycle/install.py restore-previous` 恢复相邻发行，再用 `"$py" -IB deployment/production_cycle/install.py audit` 读回活动摘要。回退后维持停录，复核当前选版及回执兼容性，不自动恢复旧单。不要撤销原桥保护或改写 Win 原目录。Skill 如需回退，按回退前最新修订逐件还原原附件，遇并发改动先合并。Win 无常驻启动器，Mac 版本选择对应目录。428bf449 有子进程身份核对故障，回退到该版只允许对账。
+回退先停新并确认在途及两处待送为零，保留原卡回件、采用目录和旧认领。当前真实宿主禁止执行 rollback 和 restore-previous。只按[受管回退约束](../production_cycle/README.md#受管动作启用后的回退)启用已另行核准且具备同等保护的修复版。保持停录，不得重领原单。
 
 下列为放行前的历史基线。Mac 发行 `8c77d2c52882bc3f76c7bfa80f052a42345b8e49c6324144eb4115bb9b275d54`，Win 读取器 `1d057b34dd0f32d2c29f859dd06e0a43389cea1ab3ea2851abf8b483f6b3ebe0`，qwen-tts-skill 修订 38。
 

@@ -1,6 +1,6 @@
 # 通用生产任务接续引擎
 
-本仓维护接续引擎。[工程验收 CLOU-166](http://10.207.56.3:3000/cloud-work/issues/CLOU-166)保留原范围。凡人新件按[项目分工](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/workspace-prompts/fanren-project.txt)与原卡指定版本执行，已有绑定不自动换版。
+本仓维护接续引擎。[工程验收 CLOU-166](http://10.207.56.3:3000/cloud-work/issues/CLOU-166)保留原范围。凡人新件按[项目分工](https://github.com/CF-FE/fanren-work/blob/main/deployment/workspace-prompts/fanren-project.txt)与原卡指定版本执行，已有绑定不自动换版。
 
 ## 已绑定接续引擎的原卡
 
@@ -8,8 +8,8 @@
 
 负责人和执行者仍用 mac-work 的原命令。原登记器成功处理 record、pilot-observe、pilot-flush 或带 --registration-id 的 flush 后，按本机登记快照的工作区、项目、自然样本及场景选择一个适配器。未知登记、视频和范围外事件跳过。接续诊断进 stderr，原登记命令的输出和退出码保留。没有新增轮询或发送方。
 
-- 音频原卡只沿已核准入口对账，核对原 Job、消费、实物和回执。未知结果不重复生成。新任务由配音岗按[项目音频 Skill](https://github.com/CF-FE/workflow-by-multica/blob/main/projects/fanren-work/skills/fanren-audio/SKILL.md)及[本机受管入口](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/fanren-audio/host416.md)履约，不复用历史票据、跨岗监督或旧桥流程。
-- 封面沿 cover-cycle propose、resume、claim、finish、inspect。同版独审确认为未达标并核到有效提案、额度后才续派。设计师原 Run 领用，按[封面指引](https://github.com/CF-FE/workflow-by-multica/blob/main/projects/fanren-work/docs/references/15-series-cover-consistency.md#同一封面按已批准额度接续)交三张同版 PNG。额度约束到派发和领用，实际生成调用次数另核工具记录。
+- 音频原卡只沿已核准入口对账，核对原 Job、消费、实物和回执。未知结果不重复生成。新任务由配音岗按[项目音频 Skill](https://github.com/CF-FE/fanren-work/blob/main/skills/fanren-audio/SKILL.md)及[本机受管入口](https://github.com/CF-FE/fanren-work/blob/main/deployment/fanren-audio/host416.md)履约，不复用历史票据、跨岗监督或旧桥流程。
+- 封面沿 cover-cycle propose、resume、claim、finish、inspect。同版独审确认为未达标并核到有效提案、额度后才续派。设计师原 Run 领用，按[封面指引](https://github.com/CF-FE/fanren-work/blob/main/docs/references/15-series-cover-consistency.md#生产与核收入口)交三张同版 PNG。额度约束到派发和领用，实际生成调用次数另核工具记录。
 - 登记成功但接续失败，先在原 Run 读原号、原线程、未结账及回执。原入口 after 仅在核明原受理情况后恢复。已有提交标记或发送状态不明时禁止改号重派。停新后保留原已领任务的交件与对账。迁移不改变采用、装配、发布或付费权限。
 
 ## 为什么保留两个执行端
@@ -25,9 +25,15 @@
 
 后续适配器实现 engine.Adapter，补可信场景、独立证据校验及并发和中断演练。不得从业务输入导入模块或授予权限。
 
+## 站点与适配器版源
+
+通用接续逻辑由 [engine.py](engine.py) 和 [transport.py](transport.py) 提供。原卡的 [entry.py](entry.py)、fanren.py、fanren-audio、fanren-cover 作为固定兼容实现留存。维护时从平台受信 [mac-work.json](mac-work.json) 读取绝对宿主路径、解释器、固定启动器与依赖、按顺序列出的适配器文件和项目相对输入。节奏脚本来自同级项目仓。该配置只描述这条历史链，不接受任务参数指定模块、配置路径或生产范围。新增项目的业务代码归项目仓，平台只接入已核版的有限接口。
+
+只读核查用 `../decision-service/.venv/bin/python -IB deployment/production_cycle/install.py compare`。核活动指针及全量文件后，仅在内存中用该发行的受信范围文件重建候选，不读业务账、不写安装目录。2026-12-28 实测 37 件，活动版 a3988dd8，候选 5d8249ea，差异为 role_window.py、role_cast.py 和 managed_voice.py。候选包含分段绑定和模型参数等变化，未切到现网。候选校验通过不代表可以替换受管旧版。正式装配仍须维护者单独提供 private_input，任何来源或顺序变化均须重新核定整包摘要。配置的 previous 仅供检查历史兼容，线上仍禁止切回旧版。活动版与准许切换的前序版不同时安装器拒绝切换，按原单核账。
+
 ## 发布和回退
 
-音频、封面和登记器共用一个版本指针。按[现行发布与回退步骤](../fanren-audio/role-scopes.md#发布回退与证据)核对两端、暂存和切换。不要单独回退某个入口或移除 Mac 受管回调。首次迁移的旧版本和原启动器见[历史记录](https://github.com/CF-FE/multica-4-dot/blob/73ed6638a407b89b4d54650120dc2d2caafa09c1/deployment/production_cycle/README.md#2026-12-12-历史迁移)。
+音频、封面和登记器共用一个版本指针。按[历史发布记录](../fanren-audio/role-scopes.md#发布回退与证据)核对两端、暂存和切换。不要单独回退某个入口或移除 Mac 受管回调。首次迁移的旧版本和原启动器见[历史记录](https://github.com/CF-FE/multica-4-dot/blob/73ed6638a407b89b4d54650120dc2d2caafa09c1/deployment/production_cycle/README.md#2026-12-12-历史迁移)。
 
 2026-12-14 清理前基线为 [multica-4-dot c5eccc8](https://github.com/CF-FE/multica-4-dot/tree/c5eccc85f6f86e22e2e5730e77f447ab7b476c78/deployment) 与 [fanren-work 2de04ba](https://github.com/CF-FE/fanren-work/tree/2de04ba6417e432f0763560a009a270da5107e3f/scripts)。两仓重建的 Mac 发行前缀为 `3c2a0c99adbd`，Win 读取器为 `77759569eb34`。迁移前的独立安装脚本已退役。已接管宿主继续保留 `production/original-*`、固定依赖、相邻发行和原账。宿主恢复从已核备份还原这些文件，再用共享安装器核验，勿用历史单端脚本覆盖现役入口。
 
@@ -38,9 +44,8 @@ py=../decision-service/.venv/bin/python
 "$py" -B -m unittest discover -s deployment/production_cycle
 "$py" -B -m unittest discover -s deployment/fanren-audio
 "$py" -B -m unittest discover -s deployment/fanren-cover
-"$py" -IB deployment/fanren-audio/check_registrar.py
 "$py" -IB deployment/fanren-cover/registrar/check.py
-"$py" -IB deployment/fanren-audio/replay_cycle.py
+# 另需维护者提供的原始宿主依赖与 private_input
 "$py" -IB deployment/production_cycle/rehearse.py
 ```
 
@@ -117,13 +122,12 @@ dst=$(mktemp -d)
 | 执行与恢复 | 沿唯一写者实现 Adapter 的 lookup、authorize、reserve、submit、receipt。使用工作区、项目、原登记和动作等限定原子认领键 | engine.dispatch_once。先核原受理，认领竞争只有一个胜者，响应丢失或异常只按原号对账。重复提交不得新增效果 |
 | 上线 | 先用隔离账回放，确认原写者、存量和在途，再选择原入口切换。旧账可读、已领可交、未知不重放 | 用本目录 test_project_contract.py 替换为目标真实适配器的隔离实现，再验旧领新交、回退、角色换任、额度耗尽。保留原命令、旧版及摘要 |
 
-凡人只读核账可执行以下命令。第一条依赖保留的 a45231ba 历史路由基线和当前相同源码的发行，读取真实原卡及附件，用本地已存回执还原时点。第二条只返回本地登记和观察，不向线上补送。若已回退到旧发行，勿调用新版子命令。
+凡人原卡获权后，以下入口只返回本地登记和观察，不向线上补送。若已回退到旧发行，勿调用新版子命令。
 
 ```sh
-"$py" -IB deployment/fanren-audio/replay_originals.py
 root=$HOME/.config/decision-service/fanren-cover
 IFS= read -r selected < "$root/production/active" &&
   "$py" -IB "$root/production/$selected/production_cycle/entry.py" inspect-result "$registration_id"
 ```
 
-交接判断的维护源为本目录 handoff_trace.py。更新时比较凡人 Skill 的 scripts/handoff_trace.py 和源文件，按原 Skill 修订号先放依赖再换命令。只读入口使用 scripts/audio_return.py，统筹入口使用 deployment/dsh-ops/review_return.py。两者的 phase 对齐；后者还须独立核对经办权限。复盘禁用 --recover、--apply 及任何生产子命令。
+原接续包的 handoff_trace.py 随发行冻结。新件交接核验沿[协作仓接口](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/production_cycle/handoff_trace.py)和[项目仓回程程序](https://github.com/CF-FE/fanren-work/blob/main/deployment/dsh-ops/review_return.py)的原卡定版。复盘禁用 --recover、--apply 及任何生产子命令。

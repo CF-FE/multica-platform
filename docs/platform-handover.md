@@ -23,3 +23,15 @@
 ## 发布检查与恢复
 
 仓内保留 [定时上游版本核对](../.github/workflows/check-multica-release.yml) 和 [手动隔离候选检查](../.github/workflows/check-multica-candidate.yml)。核对新仓工作流可见性、启用状态与运行结果后再停旧定时器。候选检查不会发布服务。使用原主机最后核准的制品与配置回退，不跨版补发、不重建在途授权。2026-12-28 已核旧仓归档、旧工作流禁用及本仓工作流启用。工作流启用与实际运行结果分别核验。本机历史目录保留。
+
+## 受管写者配套核验
+
+腾讯服务端部署本仓 authorization 下的 authority.py、guard_writer.py 和 operation-compatibility.json。三件同版核验，旧执行号及拒绝重放由服务端保护。Mac 视觉客户端按[项目安装器](https://github.com/CF-FE/fanren-work/blob/main/deployment/fanren-visual/install.command)选择[协作仓受审客户端](https://github.com/CF-FE/workflow-by-multica/blob/3d42f2682020329f6ae1bbda6ac3afdf026c8063/authorization/guard_writer.py)。客户端只承接本人受权动作，不能把服务端同名文件复制给视觉客户端，也不能用视觉客户端覆盖平台版本。视觉客户端不用于配音。其他委托动作按各自原发行登记核对。
+
+三个仓库按原名并列检出，在平台仓运行以下离线检查。缺固定提交或脚本即失败。变更客户端须先核源码、各动作范围及历史原号，配套更新安装器与检查基线，再独立复核。通过后仍需逐机比对实际文件，检查真实身份、在途、回退与授权。本检查只用合成授权回包，不会领票或发出图像请求。
+
+```sh
+python3 -IB authorization/check_writer_pair.py
+python3 -IB authorization/test_operation_compatibility.py
+python3 -B -m unittest discover -s ../fanren-work/deployment/fanren-visual -p test_attestation.py
+```
