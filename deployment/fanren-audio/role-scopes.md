@@ -1,6 +1,8 @@
 # 角色续制范围与正式选版
 
-[当前入口与恢复](../../authorization/docs/windows-audio.md)
+> 本页记录既有接续能力，限已明确采用的原卡。新件从[项目分工](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/workspace-prompts/fanren-project.txt)和[专业契约](https://github.com/CF-FE/workflow-by-multica/tree/main/projects/fanren-work/docs/contracts/)选版，不沿旧例自动生产或恢复。
+
+[原版运行与恢复记录](../../authorization/docs/windows-audio.md)
 
 ## 2026-12-17 Windows 入口复核
 
@@ -64,7 +66,7 @@ cycle="$HOME/.config/decision-service/fanren-cover/audio-cycle"
 "$cycle" role-check "$issue"
 ```
 
-新签认按[负责人操作说明](https://github.com/CF-FE/fanren-work/blob/main/skills/qwen-tts-skill/references/v2-audio-continuation.md)准备回执。统筹直接回复成员选版帖，具名交负责人，独占一行写 `sign-role 成员选版评论UUID`。原负责人 Run 主动执行上面的第一条命令，先在 Win 预检，再按卡和确认号生成稳定评论键，提交原附件、从原帖核回同一字节、按正式签认预检并提交。没有第二个发送者或额外轮询。丢回包先查原帖或原索引。进程中断时保留原签认，重入只核原号。需换 Run 时，由统筹在签认帖下具名交回原负责人，正文含 `adopt-role` 和签认评论 UUID，禁止再签。
+新件按[受管配音说明](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/fanren-audio/host416.md)办理。下列签认步骤仅供已绑定原流程的在途件使用。统筹直接回复成员选版帖，具名交负责人，独占一行写 `sign-role 成员选版评论UUID`。原负责人 Run 主动执行上面的第一条命令，先在 Win 预检，再按卡和确认号生成稳定评论键，提交原附件、从原帖核回同一字节、按正式签认预检并提交。没有第二个发送者或额外轮询。丢回包先查原帖或原索引。进程中断时保留原签认，重入只核原号。需换 Run 时，由统筹在签认帖下具名交回原负责人，正文含 `adopt-role` 和签认评论 UUID，禁止再签。
 
 单槽删停顿、删静音尾段的修复包须含 `source/槽ID.wav`、`review/槽ID.wav`、`manifest.json` 和 `cuts.json`。统筹在原包帖下定向交项目独审 DSH 或 OMP。随交接给出下列格式，只有独立复核确认删减关系时才在回件中写一行，另列听感及疑点。
 

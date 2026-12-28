@@ -73,16 +73,16 @@ mc agent list --output json
 mc project list --output json
 ```
 
-在 Web 创建或选定项目，指定主责和验收人；创建或选择一个绑定目标 runtime 的执行岗位，记下 `PROJECT_ID` 和 `AGENT_ID`。也可使用 `mc project create --help` 和 `mc agent create --help` 按目标权限配置。确认 runtime 在线、心跳属于新宿主，Agent 能读取测试原卡和所需产物、在指定工作区执行并回件。只有原委托要求独审时才配独立复核人。若复刻两队模式，再核 `mc squad briefs <小队ID> --output json` 中每个成员实际收到的职责。[宿主身份与权限](https://github.com/CF-FE/workflow-by-multica/blob/main/skills/multica-backend/references/access.md) · [小队配置](https://github.com/CF-FE/workflow-by-multica/blob/main/docs/squad-specialization.md)
+按[建岗与正式任责](https://github.com/CF-FE/workflow-by-multica/blob/main/skills/workspace-coordination/references/role-readiness.md)核实能力，在 Web 创建或选定项目，指定主责和验收人；创建或选择一个绑定目标 runtime 的执行岗位，记下 `PROJECT_ID` 和 `AGENT_ID`。也可使用 `mc project create --help` 和 `mc agent create --help` 按目标权限配置。确认 runtime 在线、心跳属于新宿主，Agent 能读取测试原卡和所需产物、在指定工作区执行并回件。只有原委托要求独审时才配独立复核人。若复刻两队模式，再核 `mc squad briefs <小队ID> --output json` 中每个成员实际收到的职责。[宿主身份与权限](https://github.com/CF-FE/workflow-by-multica/blob/main/skills/multica-backend/references/access.md) · [小队配置](https://github.com/CF-FE/workflow-by-multica/blob/main/docs/squad-specialization.md)
 
 ## 3. 发布协作 Skill 并读回
 
-在部署操作端另取工作流仓。从这一步起，命令的工作目录为 **workflow-by-multica 仓库根目录**。以下只使用 Git 中已跟踪的制品，全新克隆也可以执行。
+先将已核对的工作流仓完整提交号设为 `WORKFLOW_COMMIT`。在部署操作端另取工作流仓。从这一步起，命令的工作目录为 **workflow-by-multica 仓库根目录**。以下只使用 Git 中已跟踪的制品，全新克隆也可以执行。
 
 ```bash
 git clone https://github.com/CF-FE/workflow-by-multica.git
 cd workflow-by-multica
-git checkout --detach bc6b998aa78a3aa5d7f31c5e62ff451e60b1e5e7
+git checkout --detach "${WORKFLOW_COMMIT:?请指定已核准的 V3 完整提交}"
 python3 -B skills/workspace-coordination/scripts/preview_continuation.py \
   tests/fixtures/continuation_preview/handoff.json
 ```
@@ -104,7 +104,7 @@ unzip -t "$archive"
 mc skill list --output json
 ```
 
-**目标工作区首次新增**时执行下列命令，保存导入回执。若目标已有同名 Skill，则从 `skill get --with-content` 保存原值，按最新 revision 更新改动的附件和正文，并保留目标现有内容与挂载；操作见[原 ID 更新及回退步骤](https://github.com/CF-FE/multica-4-dot/blob/ddda1ca4d5828893203d5039815db302144d711f/deployment/continuation-preview/README.md#发布及读回)。
+**目标工作区首次新增**时执行下列命令，保存导入回执。若目标已有同名 Skill，则从 `skill get --with-content` 保存原值，按最新 revision 更新改动的附件和正文，并保留目标现有内容与挂载；操作见[原 ID 更新及回退步骤](https://github.com/CF-FE/workflow-by-multica/blob/main/skills/multica-backend/references/access.md#管理员挂载技能)。
 
 ```bash
 mc skill import --file "$archive" --on-conflict fail --output json > "$archive_dir/import.json"
@@ -153,7 +153,7 @@ mc agent skills list "$AGENT_ID" --output json
 ## 5. 从实际 Run 验收
 
 1. 在目标测试项目沿已有授权验证卡办理；首次可用 `mc issue create --project "$PROJECT_ID" --title "首单接续验证" --description-file <仓库内的任务说明> --assignee-id "$AGENT_ID" --status todo`。说明写明目的、当步允许的动作、快照或原件位置、回件人与签收人。已有同一请求时沿原卡续办。
-2. 在新 Run 中找到**当次实际加载**的 Skill 目录，设为 `SKILL_DIR`；将本次可读的快照文件绝对路径设为 `SNAPSHOT`。运行 `python3 -B "$SKILL_DIR/scripts/preview_continuation.py" "$SNAPSHOT"`。回件附脚本路径、原请求引用、动作及原因。Windows 先核解释器实际路径和版本。[双宿主调用示例](https://github.com/CF-FE/multica-4-dot/blob/ddda1ca4d5828893203d5039815db302144d711f/deployment/continuation-preview/README.md#win-work-运行入口)
+2. 在新 Run 中找到**当次实际加载**的 Skill 目录，设为 `SKILL_DIR`；将本次可读的快照文件绝对路径设为 `SNAPSHOT`。运行 `python3 -B "$SKILL_DIR/scripts/preview_continuation.py" "$SNAPSHOT"`。回件附脚本路径、原请求引用、动作及原因。Windows 先核解释器实际路径和版本。[双宿主调用示例](https://github.com/CF-FE/workflow-by-multica/blob/main/skills/workspace-coordination/references/continuation-triggers.md#从已核原件预览接续)
 3. 原执行人办理一个已授权动作，下游沿同一原卡签收。复查 `mc issue runs <原卡ID> --output json` 和 `mc issue comment list <原卡ID> --full --output json`，串起触发评论、承办 Run、实际产物与下游回执。对同一快照运行两次应得到相同的只读建议；业务侧是否重复办理另查原请求的实际受理数。
 4. 验收记下服务端、CLI、Daemon 版本，目标项目、岗位、Skill ID / revision、Run ID、产物引用、下游回执及尚未覆盖的范围。部署可用性可用受控首单验证；节省等待、返工或重复派工需另取自然任务按同一口径观察。
 

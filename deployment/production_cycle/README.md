@@ -1,15 +1,15 @@
 # 通用生产任务接续引擎
 
-[工程验收 CLOU-166](http://10.207.56.3:3000/cloud-work/issues/CLOU-166) 沿用 fanren-work 的 [音频](https://github.com/CF-FE/multica-4-dot/blob/ddda1ca4d5828893203d5039815db302144d711f/deployment/fanren-audio/README.md) 和 [封面](../fanren-cover/README.md) 登记、岗位、授权及业务卡。视频为 TODO，未注册入口。
+本仓维护接续引擎。[工程验收 CLOU-166](http://10.207.56.3:3000/cloud-work/issues/CLOU-166)保留原范围。凡人新件按[项目分工](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/workspace-prompts/fanren-project.txt)与原卡指定版本执行，已有绑定不自动换版。
 
-## 正常使用
+## 已绑定接续引擎的原卡
 
-音频正式采用、分段认领和整集恢复按[角色接续手册](../fanren-audio/role-scopes.md)执行。
+仅已绑定旧版角色接续的音频原卡按[角色接续手册](../fanren-audio/role-scopes.md)执行。
 
 负责人和执行者仍用 mac-work 的原命令。原登记器成功处理 record、pilot-observe、pilot-flush 或带 --registration-id 的 flush 后，按本机登记快照的工作区、项目、自然样本及场景选择一个适配器。未知登记、视频和范围外事件跳过。接续诊断进 stderr，原登记命令的输出和退出码保留。没有新增轮询或发送方。
 
-- 音频沿 audio-cycle after、renew、resume、inspect。重录前先查历史，再试停顿修复，见[原件验证和听核](https://github.com/CF-FE/multica-4-dot/blob/ddda1ca4d5828893203d5039815db302144d711f/deployment/fanren-audio/README.md#停顿修复与自动转听)。沿用原卡原槽的有效票、负责人演绎调整、原 GPU0 窗、Mac 锁和 Windows 认领。原 Job、回程和 WAV 独审按[音频指引](https://github.com/CF-FE/fanren-work/blob/main/skills/qwen-tts-skill/references/v2-audio-continuation.md)办理。
-- 封面沿 cover-cycle propose、resume、claim、finish、inspect。同版独审确认为未达标并核到有效提案、额度后才续派。设计师原 Run 领用，按[封面指引](https://github.com/CF-FE/fanren-work/blob/main/skills/fanren-yanyi-storytelling/references/15-series-cover-consistency.md#同一封面按已批准额度接续)交三张同版 PNG。额度约束到派发和领用，实际生成调用次数另核工具记录。
+- 音频原卡只沿已核准入口对账，核对原 Job、消费、实物和回执。未知结果不重复生成。新任务由配音岗按[项目音频 Skill](https://github.com/CF-FE/workflow-by-multica/blob/main/projects/fanren-work/skills/fanren-audio/SKILL.md)及[本机受管入口](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/fanren-audio/host416.md)履约，不复用历史票据、跨岗监督或旧桥流程。
+- 封面沿 cover-cycle propose、resume、claim、finish、inspect。同版独审确认为未达标并核到有效提案、额度后才续派。设计师原 Run 领用，按[封面指引](https://github.com/CF-FE/workflow-by-multica/blob/main/projects/fanren-work/docs/references/15-series-cover-consistency.md#同一封面按已批准额度接续)交三张同版 PNG。额度约束到派发和领用，实际生成调用次数另核工具记录。
 - 登记成功但接续失败，先在原 Run 读原号、原线程、未结账及回执。原入口 after 仅在核明原受理情况后恢复。已有提交标记或发送状态不明时禁止改号重派。停新后保留原已领任务的交件与对账。迁移不改变采用、装配、发布或付费权限。
 
 ## 为什么保留两个执行端

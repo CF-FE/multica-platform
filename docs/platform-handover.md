@@ -22,4 +22,4 @@
 
 ## 发布检查与恢复
 
-仓内保留 [定时上游版本核对](../.github/workflows/check-multica-release.yml) 和 [手动隔离候选检查](../.github/workflows/check-multica-candidate.yml)。核对新仓工作流可见性、启用状态与运行结果后再停旧定时器。候选检查不会发布服务。使用原主机最后核准的制品与配置回退，不跨版补发、不重建在途授权。旧仓只读归档与删除本机目录另行处理。
+仓内保留 [定时上游版本核对](../.github/workflows/check-multica-release.yml) 和 [手动隔离候选检查](../.github/workflows/check-multica-candidate.yml)。核对新仓工作流可见性、启用状态与运行结果后再停旧定时器。候选检查不会发布服务。使用原主机最后核准的制品与配置回退，不跨版补发、不重建在途授权。2026-12-28 已核旧仓归档、旧工作流禁用及本仓工作流启用。工作流启用与实际运行结果分别核验。本机历史目录保留。

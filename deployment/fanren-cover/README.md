@@ -1,8 +1,10 @@
 # 凡人封面返修接续
 
+> 本页记录既有接续能力，限已明确采用的原卡。新件从[项目分工](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/workspace-prompts/fanren-project.txt)和[专业契约](https://github.com/CF-FE/workflow-by-multica/tree/main/projects/fanren-work/docs/contracts/)选版，不沿旧例自动生产或恢复。
+
 > 2026-12-11 起，mac-work 三个入口的发布、验证和回退统一按[通用生产任务接续引擎](../production_cycle/README.md)操作。业务停新、核账和执行端约束继续有效。
 
-[工程卡 CLOU-165](http://10.207.56.3:3000/cloud-work/issues/CLOU-165) 属于原 fanren-work 项目。沿原登记器、视觉设计师和独立质量岗工作。视频接入列为 TODO，当前不启用。详见[岗位入口和原件格式](https://github.com/CF-FE/fanren-work/blob/main/skills/fanren-yanyi-storytelling/references/15-series-cover-consistency.md#同一封面按已批准额度接续)。
+[工程卡 CLOU-165](http://10.207.56.3:3000/cloud-work/issues/CLOU-165) 属于原 fanren-work 项目。沿原登记器、视觉设计师和独立质量岗工作。视频接入列为 TODO，当前不启用。详见[岗位入口和原件格式](https://github.com/CF-FE/workflow-by-multica/blob/main/projects/fanren-work/docs/references/15-series-cover-consistency.md#同一封面按已批准额度接续)。
 
 ## 执行与授权
 
