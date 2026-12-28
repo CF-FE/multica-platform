@@ -38,6 +38,9 @@ class Transport:
         server.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         server.context.load_cert_chain(cert, key)
         (root / "endpoint.json").write_text(json.dumps(dict(host="127.0.0.1", port=server.server_port)))
+        # Stage the same independently pinned platform record as the real client.
+        (root / "operation-compatibility.json").write_bytes(
+            (Path(__file__).resolve().parent / "operation-compatibility.json").read_bytes())
         override = patch.object(client, "ROOT", root)
         override.start()
         cls.addClassCleanup(override.stop)

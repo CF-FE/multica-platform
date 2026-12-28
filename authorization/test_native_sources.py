@@ -249,13 +249,13 @@ class Enrollment(unittest.TestCase):
 
     def first_take(self, revoke):
         # Only synthetic actors, one issue and a historical business identifier.
-        take = dict(cli.client.T001_SUBJECT, workspace_id=self.ws, project_id=self.proj,
+        history = cli.client._load_compatibility()
+        take = dict(history["subject"], workspace_id=self.ws, project_id=self.proj,
                     issue_id=self.card, grant_id=uid())
-        execution = uid() if revoke else cli.client.T001_EXECUTION
-        with patch.object(cli.client, "T001_SUBJECT", take), \
-             patch.object(cli.client, "T001_EXECUTION", execution), \
-             patch.object(guard, "T001_WRITER", self.agent), \
-             patch.object(guard, "T001_UNTIL", self.payload["valid_until"]):
+        execution = uid() if revoke else history["execution"]
+        history.update(subject=take, execution=execution, agent=self.agent, until=self.payload["valid_until"])
+        with patch.object(cli.client, "_load_compatibility", return_value=history), \
+             patch.object(cli.client, "_COMPAT_KEYS", cli.client._compatibility_keys(history)):
             action = "recording.produce"
             self.assertEqual(cli.client.operation(action, take, self.proj), execution)
             self.request.update(action=action, purpose="episode_first_take",

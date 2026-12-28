@@ -5,6 +5,11 @@ umask 077
 cd /opt/multica-guard
 test "$(id -u)" = 0
 python3 compatibility.py --live /opt/multica
+# The authority, writer and immutable operation history ship as one release.
+cmp authority.py code/authority.py
+cmp guard_writer.py code/guard_writer.py
+install -m644 operation-compatibility.json code/
+python3 -IB -c 'import sys; sys.path.insert(0, "code"); import guard_writer as g; g._load_compatibility()'
 install -d -m700 /etc/multica-guard-evidence
 if [ ! -e /etc/multica-guard-evidence/issuers.json ]; then
   printf '[]\n' >/etc/multica-guard-evidence/issuers.json

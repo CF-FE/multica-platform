@@ -23,7 +23,13 @@ Guard、看板与 Run Reader 共用 [multica-runtime:pg17](../../docs/tencent-ru
 - 独立运维核验记录应在原授权之外独立保管，含经办身份、时间、原始引用与版本、已核变更范围及异议处置。先核实当前原件及启用后留痕。缺失文本无法还原且影响判定、存在未解异议或核验档案不可验证时拒绝出具。管理员维护可信来源及适用范围。仅凭 challenge 不能授权。独立岗形成判断后，运行时按已核验的绑定自动衔接，不逐笔人工插表。暂停或恢复后重新核验。
 - 安装后核对实际生效的绑定、触发器、数据库权限及授权服务可达性。用获准身份只读验证。隔离试验与真实业务放行分别留证。
 
-通用客户端安装 guard_writer.py、受管实例定位 endpoint.json 和固定服务公有证书 cert.pem。凡人资格登记业务入口另从 deployment/fanren-audio/qualification 安装 qualify.py 和 p023_representative_policy.py，服务端首接模块 business_qualification.py 与同版业务核验文件一并部署。跨端采用还需 dispatch.cer。仅接受原生直接任务环境或 Daemon 活动会话覆盖文件，拒绝失效或不一致的身份。
+通用客户端安装 guard_writer.py、operation-compatibility.json、受管实例定位 endpoint.json 和固定服务公有证书 cert.pem。凡人资格登记业务入口另从 deployment/fanren-audio/qualification 安装 qualify.py 和 p023_representative_policy.py，服务端首接模块 business_qualification.py 与同版业务核验文件一并部署。跨端采用还需 dispatch.cer。仅接受原生直接任务环境或 Daemon 活动会话覆盖文件，拒绝失效或不一致的身份。
+
+### 已扣额的操作标识兼容
+
+[平台兼容记录](../operation-compatibility.json)只处理已扣额的历史首槽，不能创建授权。新项目无需登记。授权服务、受管客户端同版装入 guard_writer.py 和该只读记录，服务另核 authority.py。初装在部署根目录放置三件，预先备好 code/ 中的同版程序，provision.sh 核对并安装记录。既有部署更新须先在隔离发行目录核三件一致，维护窗口整套换回，不单换记录、不重建账本。原卡锁版仍用历史包。
+
+离线用 `python3 -IB test_operation_compatibility.py` 核受保护键、旧号与新号、错卡、过期及防重。协作仓源码只从同级 multica-platform 的 authorization 取受信记录，已装客户端和服务从受管程序同目录读取，文件内容必须通过发布摘要和受保护键集合核验。缺件或摘要错误时不得给受影响事项改号、补发或重扣，沿原号查账。记录中的时间和执行限制继续生效，不能因拆仓延长或解禁。
 
 ## 一次性隔离验证
 

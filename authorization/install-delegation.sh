@@ -16,6 +16,7 @@ test "$(pg -c "SELECT to_regprocedure('release_guard.native_answer(text,text,tex
  exit 1
 }
 python3 -IB compatibility.py --live /opt/multica --installed
+python3 -IB -c 'import sys; sys.path.insert(0, "."); import guard_writer as g; g._load_compatibility()'
 backup=$(mktemp -d /var/backups/guard-delegation.XXXXXXXX)
 echo "$backup"
 cp -a code board-code "$backup/"
@@ -32,7 +33,7 @@ test "$(pg -c "SELECT count(*) FROM release_guard.ticket WHERE used_at IS NULL A
 grep -q 'CREATE OR REPLACE FUNCTION release_guard.bind(' "$backup/apply.sql"
 pg <"$backup/apply.sql"
 test "$(pg -c "SELECT count(*) FROM pg_proc WHERE pronamespace='release_guard'::regnamespace AND proname='bind' AND prosrc LIKE '%guard_delegated_ticket%'")" = 1
-install -m644 authority.py protocol.py delegated.py code/
+install -m644 authority.py protocol.py delegated.py guard_writer.py operation-compatibility.json code/
 install -m644 cloud_board.py protocol.py board-code/
 install -m644 board/index.html board-code/board/
 docker compose start guard board
