@@ -6,7 +6,7 @@
 
 - [workflow-by-multica](https://github.com/CF-FE/workflow-by-multica) 维护岗位、项目规范、协作与后端 Skill、Guard 使用说明、项目五包、契约发布、工作目录安全和 416 受管安装包。旧单集看护、业务素材和现场授权不随本仓分发。
 - 平台以自包含的构建和测试为目标。MCP 的清单解析器沿用仓内相对软链，发布脚本会解引用。清单解析器、授权 Skill 和插件 Skill 作为固定兼容输入保留，来源见[输入摘要](platform-inputs.tsv)。规则变更先在工作流仓定版，再按需核合同、版本与摘要更新平台副本。禁止把固定副本直接当作线上最新挂载。
-- 保留决策回程、封面和原单票受管语音桥依赖的适配器。Win 单票桥与 416 岗位安装包是不同制品，不能交叉使用授权或启动路径。旧单票桥的历史对账输入与登记样本由原受管环境提供。使用 test_managed_approval_id.py 时依次传入已装配的脚本目录和经批准的隔离夹具目录。生产接续、Guard 和 Hindsight 的业务地址、项目授权范围按部署时的原登记核对。
+- 保留决策回程和封面。原单票桥和角色接续已[退役](../deployment/production_cycle/retired-audio.md)，只读查账。Win 单票桥与 416 岗位安装包是不同制品，不能交叉使用授权或启动路径。旧单票桥的历史对账输入与登记样本由原受管环境提供。使用 test_managed_approval_id.py 时依次传入已装配的脚本目录和经批准的隔离夹具目录。生产接续、Guard 和 Hindsight 的业务地址、项目授权范围按部署时的原登记核对。
 - 保留 Hindsight bank ID `multica-4-dot`，切换 Git 来源时不新建同名镜像、不重写原案例。三队更新入口见[工作流仓小队维护](https://github.com/CF-FE/workflow-by-multica/blob/main/deployment/hindsight/squad-index.md)。
 
 ## 运行配置与放行

@@ -47,11 +47,16 @@ class SiteRelease(unittest.TestCase):
         with self.assertRaises(ValueError):
             install.assemble(self.site, self.deployment, self.root, self.private)
 
-    def test_missing_input_cannot_stage(self):
-        with patch.object(install, "candidate", side_effect=ValueError("missing input")):
-            with self.assertRaisesRegex(ValueError, "missing input"):
-                install.deploy(self.root, "stage")
+    def test_retired_legacy_actions_forbidden_before_any_write(self):
+        for action in ("stage", "enable", "rollback", "restore-previous"):
+            with self.subTest(action=action), self.assertRaisesRegex(ValueError, "retired"):
+                install.deploy(install.ROOT, action)
         self.assertFalse((self.base / ".lock").exists())
+
+    def test_cover_verification_still_supported(self):
+        with patch("retire_audio.verify", return_value={"verified": True}) as verify:
+            self.assertTrue(install.deploy(install.ROOT, "verify")["verified"])
+            verify.assert_called_once_with(install.ROOT)
 
     def test_unexpected_and_changed_files(self):
         folder = self.base / self.site["baseline"]

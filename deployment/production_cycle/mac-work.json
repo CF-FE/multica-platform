@@ -62,5 +62,6 @@
     "cover/assets.py": "d674268cab49a6269d339759961132d92025cb8bea41997cbfaa263973069c4d",
     "releases/audio-independent-fa0a158/scripts/cover_outcome.py": "5a22fa698b08cfdf4b778d58061a5fc0c0c8b0428f23889ff316c45af88dae47",
     "releases/audio-independent-fa0a158/scripts/outcome_report_provenance.py": "7847b564594f12b688dea2906775f3bf63da2c61aabf1b36ed90b557778177bf"
-  }
+  },
+  "readonly": "cc8776779120bcc1b144b8457aa20ffb054b099b32dd1b48a6948de21b29959a"
 }

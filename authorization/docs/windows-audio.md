@@ -1,5 +1,7 @@
 # win-work 受管语音
 
+**当前** 旧桥已退役，以下为历史说明。原号核验见[只读对账页](../../deployment/production_cycle/retired-audio.md)，已封存的旧安装包不再运行身份或生产探针。
+
 > 下列旧桥部署和维护窗口仅供原卡对账，不从归档脚本重新安装。新件按[受管配音入口](https://github.com/CF-FE/fanren-work/blob/main/deployment/fanren-audio/host416.md)和原卡定版执行，平台维护查[平台手册](https://github.com/CF-FE/multica-platform/blob/main/docs/platform-handover.md)。
 
 2026-12-18，根目录 D:/fanren-workspace。Mac 生产选择器 ec36efbb 和 Windows 角色包 10c027b3 已配对。只读复测使用宿主管理连接。真实生产岗须在 Windows 本机有权 Run 中执行，拒绝转交 Mac 令牌。

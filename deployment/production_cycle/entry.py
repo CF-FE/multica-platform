@@ -12,6 +12,10 @@ from production_cycle.fanren import SCENES, local_result, route
 
 
 def main(root, release, mode, args):
+    if mode == "audio":
+        if args[:1] not in (["inspect"], ["inspect-result"]):
+            raise ValueError("legacy audio retired; use audio-cycle inspect REGISTRATION_UUID")
+        mode, args = "inspect-result", args[1:]
     if mode in ("after", "inspect-result"):
         registration, = args
         policy = json.loads((root / "pilot.json").read_bytes())
@@ -21,39 +25,17 @@ def main(root, release, mode, args):
                 print(json.dumps(local_result(db, registration, policy), ensure_ascii=False))
                 return
             mode = route(db, registration, policy)
-        if mode is None:
+        if mode is None or mode == "audio":
             return
         args = ["after", registration]
-    if mode not in ("audio", "cover"):
+    if mode != "cover":
         raise ValueError("unsupported adapter")
-    sys.argv = [mode+"-cycle", *args]
-    sys.path[:0] = [str(release / ("fanren-"+mode)), str(root / "cycle")]
-    if mode == "audio":
-        if args[:1] == ["role-check"]:
-            from role_adapter import main as inspect_roles
-            _, issue = args
-            return inspect_roles(root, issue)
-        if args[:1] == ["repair-preview"]:
-            sys.argv = ["repair-preview", *args[1:]]
-            import pause_preview
-            pause_preview.main()
-            return
-        from warm import overlay_env
-        os.environ.update(overlay_env(os.environ))
-        if args and args[0] in ("assembly-check", "assembly-plan", "adopt-preview", "adopt-role", "sign-role"):
-            from role_adopt import main as selection
-            return selection(root, release, *args)
-        if args[:1] == ["record-role"]:
-            from role_record import record
-            return record(root, release, *args[1:])
-        os.environ["FANREN_CYCLE_INNER"] = "1"
-        import audio_cycle
-        audio_cycle.main(root)
-    else:
-        import cover_cycle
-        result = cover_cycle.cli(root)
-        if result is not None:
-            print(cover_cycle.canonical(result))
+    sys.argv = ["cover-cycle", *args]
+    sys.path[:0] = [str(release / "fanren-cover"), str(root / "cycle")]
+    import cover_cycle
+    result = cover_cycle.cli(root)
+    if result is not None:
+        print(cover_cycle.canonical(result))
 
 
 if __name__ == "__main__":

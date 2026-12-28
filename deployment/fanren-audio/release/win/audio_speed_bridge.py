@@ -132,6 +132,8 @@ def main(argv=None):
     p.add_argument("comment", nargs="?")
     p.add_argument("--run")
     args = p.parse_args(argv)
+    if args.action in ("run", "_worker"):
+        p.error("legacy single-ticket production retired")
     try:
         need(sys.flags.isolated and sys.dont_write_bytecode, "use managed Python with -I -B")
         policy = json.loads((HERE / "audio-speed-bridge.json").read_text(encoding="utf-8"))

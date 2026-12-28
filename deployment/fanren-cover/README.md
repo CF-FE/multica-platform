@@ -26,11 +26,11 @@ Mac 原入口为 `~/.config/decision-service/fanren-cover/run`，新命令为同
 
 原登记与结果仍由 source.sqlite3 和原服务维护。cover/slots.sqlite3 只保存交办与领用防重记录。创建时以 SQLite 写事务锁住前序、轮次和授权范围。同一来源重开只核账；发送前预留可重新核权并接回，进入发送后丢回包要先找同一条真实派发。无法确认外部写入时禁止换键重发。领用后丢应答不再给第二份额度。原设计师在同一触发下可用原交件和完全相同的清单补 finish。设计师停新后仍可交已有产物。不得清账恢复。
 
-在原 Mac 用 `deployment/fanren-cover/install.py stop-new` 停止新派发，核所有未结派发和在途 Run，交齐回程。保留额度和音频原账。若新封面链仍依赖当前后继能力，仅停新。共享入口按[统一回退步骤](../production_cycle/README.md#发布和回退)操作。Skill 原修订附件备份在宿主 `cover/skill-22.before.md`。
+在原 Mac 用 `deployment/fanren-cover/install.py stop-new` 停止新派发，核所有未结派发和在途 Run，交齐回程。保留额度和音频原账。若新封面链仍依赖当前后继能力，仅停新。共享入口按[现行只读检查](../production_cycle/README.md#当前运行边界)操作。Skill 原修订附件备份在宿主 `cover/skill-22.before.md`。
 
 ## 验收与复跑
 
-在原 Mac 的 multica-platform 仓库根目录先跑[共享发布检查](../production_cycle/README.md#发布和回退)。封面 `install.py` 仅保留 `stop-new` 和共享发行 `verify`。停新不撤回已领任务。复验在临时目录演练停新和跨版交件，最后从原宿主只读查状态。
+在原 Mac 的 multica-platform 仓库根目录先跑[共享发布检查](../production_cycle/README.md#当前运行边界)。封面 `install.py` 仅保留 `stop-new` 和共享发行 `verify`。停新不撤回已领任务。复验在临时目录演练停新和跨版交件，最后从原宿主只读查状态。
 
 ```sh
 ../decision-service/.venv/bin/python -B -m unittest discover -s deployment/fanren-cover -p test_stop_new.py

@@ -10,6 +10,7 @@ from install import ROOT, PYTHON, check, deploy, put, read
 
 
 def install(root, action):
+    check(root != ROOT or action == "stop", "legacy audio recovery retired")
     os.umask(0o077)
     directory = root/"decision-recovery-v1"
     command = root/"recover-decision"
