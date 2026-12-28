@@ -10,5 +10,34 @@
   },
   "projects": {
     "fanren-work": "c4f7a5635d5efdbb7c13d19d1478f5d2ea44bb98a21be6ff0c330eefaf0a2e5d"
+  },
+  "package_bindings": {
+    "fanren-work": "fanren-packages.json"
+  },
+  "entrypoints": {
+    "fanren-work": {
+      "home": [
+        "docs/contracts/cover.md",
+        "docs/production-reference-guide.md",
+        "skills/fanren-script/SKILL.md",
+        "skills/fanren-assembly/SKILL.md",
+        "skills/fanren-subtitle/SKILL.md",
+        "skills/fanren-visual/SKILL.md",
+        "skills/fanren-audio/SKILL.md"
+      ],
+      "overview": [
+        "docs/contracts/cover.md",
+        "docs/production-reference-guide.md"
+      ],
+      "24b84d8a-54b6-4a42-8bf1-221ee61930cd": [
+        "docs/contracts/cover.md"
+      ],
+      "8c280b56-30dc-4cd5-b6a4-60e802d185f0": [
+        "docs/contracts/cover.md"
+      ],
+      "55018af7-7e18-404a-ba44-fe1a17167945": [
+        "docs/contracts/cover.md"
+      ]
+    }
   }
 }
