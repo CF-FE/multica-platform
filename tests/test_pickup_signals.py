@@ -79,6 +79,31 @@ class TestPickupSignals(unittest.TestCase):
         self.assertEqual(signal["at"], at(60))
         self.assertEqual(signal, self.signal(now=300, since=54))
 
+    def test_independent_return_is_not_a_checklist_action(self):
+        def get(path, *args, **kwargs):
+            return self.runs if "/task-runs?" in path else self.posts
+
+        def check():
+            return inspect(get, self.card, LEAD, MEMBER, START, START + timedelta(seconds=250))[0]
+
+        for state in ("完成", "等待"):
+            self.card["description"] = f"""<!-- coordination-checklist -->
+### 推进清单
+交付主责：甲
+| ID | 交付项 | 状态 | 主责 | 前置 | 下一步或恢复条件 | 依据 |
+| --- | --- | --- | --- | --- | --- | --- |
+| separate | 另一项 | {state} | - | - | 等待许可 | 已核 |
+<!-- /coordination-checklist -->"""
+            self.assertEqual(check(), "candidate")
+        self.runs.append(task(PICKUP_RUN, LEAD, RETURN, 65, 78))
+        self.assertEqual(check(), "quiet")
+        self.runs.pop()
+        self.posts.append(post(REPLY, RETURN, LEAD, None, 87, "已收报告。"))
+        self.assertEqual(check(), "quiet")
+        self.posts.pop()
+        self.card["description"] += "\n本卡等待审批"
+        self.assertEqual(check(), "quiet")
+
     def test_rollout_watermark_and_wait(self):
         self.assertIsNone(self.signal(now=239))
         self.assertIsNotNone(self.signal(now=240))

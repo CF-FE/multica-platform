@@ -61,17 +61,15 @@ def open_card(card):
 
 def receipt(card, lead, user, runs, comments, since, now, rows):
     """A checklist can identify unfinished work. It cannot authorize that work."""
-    ready = []
-    if rows is not None:
-        ready = [i for i in rows if i["status"] in {"待接", "待办", "在办"}
-                 and not i["unmet_dependencies"]]
-        if not ready:
-            return None
     gap = find_signal(card, lead, runs, comments, since, now, grace=0)
     # Without a checklist only a verified downstream return proves a gap.
     # A failed mention on its own does not establish readiness.
     if rows is None or gap or not comments or card.get("blocked_count"):
         return gap
+    ready = [i for i in rows if i["status"] in {"待接", "待办", "在办"}
+             and not i["unmet_dependencies"]]
+    if not ready:
+        return None
     # A trusted supplement on a ready card, without a subsequent pickup.
     # A plain archived note, a checklist alone or an arbitrary member cannot trigger a Run.
     post = max(comments, key=lambda x: (_time(x["created_at"]), x["id"]))
@@ -260,11 +258,20 @@ def inspect(get, card, lead, user, since, now, next_since=None, failure_since=No
     desc = card.get("description") or ""
     rows = None
     if any(line in (START, END) for _, line in visible_lines(desc.splitlines())):
-        _, owner, review, items = parse(desc)
+        section, owner, review, items = parse(desc)
         rows = evaluate(owner, review, items)["items"]
-    elif continuation.waiting(card, comments):
+        # A row waiting for permission says nothing about other returns.
+        desc = desc.replace("".join(section), "")
+    if continuation.card_paused(card, comments) or continuation.waiting(desc):
         return "quiet", None
-    signal = receipt(card, lead, user, runs, comments, since, now, rows)
+    # Legacy permission checks distinguish a pending request from an absent one.
+    if any(continuation.waiting(c.get("content") or "") for c in comments
+           if c.get("type") != "system" and not c.get("resolved_at") and not c.get("deleted_at")):
+        if rows is None:
+            return "quiet", None
+        signal = None
+    else:
+        signal = receipt(card, lead, user, runs, comments, since, now, rows)
     if not signal and (next_since or failure_since):
         if next_since and rows is not None:
             signal = continuation.candidate(card, lead, user, runs, comments, rows, next_since, now)
@@ -416,7 +423,7 @@ class FailedAssignmentPickup(ContinuationPickup):
 
 def _ownership_subject(project, card, user, since):
     """Identify only explicit gaps. Free-form instructions need human review."""
-    if (not open_card(card) or card["blocked_count"] or card.get("parent_issue_id")
+    if (not open_card(card) or continuation.card_paused(card) or card["blocked_count"] or card.get("parent_issue_id")
             or card.get("archived_at") or card.get("deleted_at") or card.get("restricted")
             or card.get("metadata") or card.get("properties") or card.get("requester_id")
             or "parent_issue_id" not in card or card.get("creator_type") != "member"
@@ -489,6 +496,18 @@ def pages(get, resource, **filters):
         require(page[resource] and len(seen) < total)
 
 
+def _detail(get, card):
+    """The native issue directory projects NULL even for non-empty descriptions."""
+    if card.get("description") is None:
+        detail = get("/api/issues/" + card["id"])
+        require(all(detail[k] == card[k] for k in ("id", "workspace_id", "project_id", "revision"))
+                and not any(detail.get(k) for k in ("restricted", "archived_at", "deleted_at"))
+                and (detail["description"] is None or isinstance(detail["description"], str)),
+                "issue_detail_changed")
+        return dict(detail, description=detail["description"] or "")
+    return card
+
+
 def _recover(db, path, base, report):
     keys = db.execute("SELECT scope_key,checkpoint_id FROM unblock_notifications "
                       "WHERE receipt_json IS NULL AND (checkpoint_id LIKE 'pickup:%' "
@@ -544,12 +563,14 @@ def _check_ownership(db, path, base, projects, cards, excluded, get, report, sin
                 review.append(dict(issue=issue, status="no_project"))
             continue
         try:
+            if not write and (not project.get("lead_id") or not card.get("assignee_id")):
+                card = _detail(get, card)
             subject = _ownership_subject(project, card, base["expected_user_id"], since)
             if subject:
                 groups.setdefault(subject, []).append(card)
             elif not project.get("lead_id") or not card.get("assignee_id"):
                 review.append(dict(issue=issue, status="manual_review"))
-        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        except (NativeHTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
             report["unknown"].append([issue, type(exc).__name__])
 
     # The existing delivery loop runs first. Keep the extra read load bounded
@@ -587,6 +608,9 @@ def _check_ownership(db, path, base, projects, cards, excluded, get, report, sin
                     remaining -= 1
                     cursor += 1
                     issue, pid = card["id"], card["project_id"]
+                    card = _detail(get, card)
+                    if _ownership_subject(projects[pid], card, base["expected_user_id"], since) != subject:
+                        continue
                     root = "/api/issues/" + issue
                     if (get(root + "/task-runs?scope=issue&view=timeline", ("X-Active-Runs-Truncated",))
                             or get(root + "/comments", _INCOMPLETE_COMMENTS)
@@ -621,6 +645,11 @@ def _check_ownership(db, path, base, projects, cards, excluded, get, report, sin
                 row["due"] = next_check
         except (NativeHTTPError, ValueError, KeyError, TypeError, OSError, AttributeError, sqlite3.Error) as exc:
             report["unknown"].append([subject, type(exc).__name__])
+
+
+def _remember(db, ws, issue, fingerprint):
+    with db:
+        db.execute("INSERT OR REPLACE INTO unblock_pickup_seen VALUES(?,?,?)", (ws, issue, fingerprint))
 
 
 def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: True,
@@ -678,7 +707,7 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
         keys = [s["key"] for s in statuses if s["category"] in CATEGORIES]
         require(keys)
         cards = list(pages(get, "issues", status=",".join(keys)))
-        for card in cards:
+        for index, card in enumerate(cards):
             issue = card["id"]
             try:
                 require(card["workspace_id"] == ws)
@@ -690,13 +719,6 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                 at = _time(card.get("last_activity_at") or card["updated_at"])
                 if at < since:
                     continue
-                follow = next_since if next_since and at >= next_since and continuation.eligible(card, lead) else None
-                worker = card.get("assignee_id")
-                failure = failure_since if (failure_since and at >= failure_since and worker
-                                             and worker != lead and continuation.eligible(card, worker)) else None
-                if now - at < GRACE and not (follow or failure):
-                    report["grace"] += 1
-                    continue
                 fingerprint = json.dumps([release, settings["since"], settings.get("continuation_since"), project["id"], lead,
                                           card["revision"], at.isoformat(), settings.get("failure_since")])
                 if write:
@@ -706,6 +728,16 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                         cached, _, retry = seen[0].rpartition("|")
                         if seen[0] == fingerprint or cached == fingerprint and now < _time(retry):
                             continue
+                card = cards[index] = _detail(get, card)
+                if not open_card(card):
+                    continue
+                follow = next_since if next_since and at >= next_since and continuation.eligible(card, lead) else None
+                worker = card.get("assignee_id")
+                failure = failure_since if (failure_since and at >= failure_since and worker
+                                             and worker != lead and continuation.eligible(card, worker)) else None
+                if now - at < GRACE and not (follow or failure):
+                    report["grace"] += 1
+                    continue
                 report["inspected"] += 1
                 state, signal = inspect(get, card, lead, base["expected_user_id"], since, now, follow, failure)
                 if state in {"grace", "busy"}:
@@ -743,9 +775,15 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                     if not prior:
                         # scheduled() already checked native wakeups for followups.
                         # check_ready() and notify() still refresh before claim and POST.
-                        if not followup and any(outstanding_wakeup(rule) for rule in _rules(get, card)):
-                            row.update(status="deferred", reason="wakeup_exists")
-                            continue
+                        if not followup:
+                            wake = next((r for r in _rules(get, card) if outstanding_wakeup(r)), None)
+                            if wake:
+                                row.update(status="deferred", reason="wakeup_exists")
+                                if wake["enabled"]:
+                                    due = continuation.revisit(wake, now, GRACE).isoformat()
+                                    row["revisit"] = due
+                                    _remember(db, ws, issue, fingerprint + "|" + due)
+                                continue
                         binding = read_appointment(base["appointment_ssh_config"], base["instance_id"], ws)
                         receiver = ContinuationPickup if followup else Pickup
                         if signal["source_id"] is None:
@@ -766,9 +804,7 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                     else:
                         row.update(status="claimed")
                 if write:
-                    with db:
-                        db.execute("INSERT OR REPLACE INTO unblock_pickup_seen VALUES(?,?,?)",
-                                   (ws, issue, fingerprint))
+                    _remember(db, ws, issue, fingerprint)
             except (NativeHTTPError, ValueError, KeyError, TypeError, OSError, AttributeError, sqlite3.Error) as exc:
                 report["unknown"].append([issue, type(exc).__name__])
         # Keep ownership discovery separate from receipt eligibility and its activity cache.

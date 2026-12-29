@@ -47,15 +47,16 @@ def _hold(text):
     return bool(_STOP.search(text))
 
 
-def waiting(card, comments):
-    """Free text can veto a reminder, never establish readiness or permission."""
-    def held(text):
-        return (_hold(text) or _EXTERNAL.search(text) or _RECHECK.search(text)
-                or _MANAGED.search(text) or re.search(r"撤权|撤回授权|停令|等待|待(?:审批|批复|许可|授权|确认|签核|决定)", text))
-
-    return held(card.get("description") or "") or any(
-        held(c.get("content") or "") for c in comments
+def card_paused(card, comments=()):
+    return _CARD_HOLD.search(card.get("description") or "") or any(
+        _CARD_HOLD.search(c.get("content") or "") for c in comments
         if c.get("type") != "system" and not c.get("resolved_at") and not c.get("deleted_at"))
+
+
+def waiting(text):
+    """Free text can veto a reminder, never establish readiness or permission."""
+    return (_hold(text) or _EXTERNAL.search(text) or _RECHECK.search(text)
+            or _MANAGED.search(text) or re.search(r"撤权|撤回授权|停令|等待|待(?:审批|批复|许可|授权|确认|签核|决定)", text))
 
 
 def _signal(kind, post, at):
@@ -245,6 +246,11 @@ def candidate(card, lead, user, runs, comments, items, since, now):
     return _signal(kind, last, _time(source["completed_at"]))
 
 
+def revisit(rule, now, grace):
+    due = _time(rule["next_fire_at"]) + grace if rule.get("next_fire_at") else None
+    return min(now + timedelta(minutes=15), due) if due and due > now else now + grace
+
+
 def scheduled(signal, rules, runs, lead, now, grace, outstanding):
     """Return (candidate, revisit time). Don't forget a future check on a quiet card."""
     tasks = {r["id"]: r for r in runs}
@@ -252,9 +258,7 @@ def scheduled(signal, rules, runs, lead, now, grace, outstanding):
     for rule in rules:
         if outstanding(rule, signal, lead):
             # Leave related wakeups and uncertain deliveries to their writer.
-            due = _time(rule["next_fire_at"]) + grace if rule.get("next_fire_at") else None
-            revisit = min(now + timedelta(minutes=15), due) if due and due > now else now + grace
-            return None, revisit
+            return None, revisit(rule, now, grace)
         if (signal["source_id"] is None or rule.get("agent_id") != lead or rule.get("kind") != "at"
                 or rule.get("mode") != "once" or not rule.get("fire_count")
                 or rule.get("disabled_at") or rule.get("paused_reason")

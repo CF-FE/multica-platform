@@ -157,6 +157,7 @@ class PickupTransportTest(unittest.TestCase):
         if method == "GET":
             public_projects = [self.project, *self.extra_projects.values()]
             active_cards = [self.issue, *(rows[0] for rows in self.extra_issues.values())]
+            active_cards = [dict(c, description=None) for c in active_cards]
             path_to_body = {
                 "/api/me": {"id": USER},
                 f"/api/agents/{COORDINATOR}": {"id": COORDINATOR, "workspace_id": WS, "archived_at": None},
@@ -636,6 +637,9 @@ class PickupTransportTest(unittest.TestCase):
 
     def test_lead_return_waiting_on_permission_is_not_silently_dropped(self):
         self.stage_return()
+        for hold in ("暂停", "停令保留", "已请示，等待回复"):
+            with patch.dict(self.issue, description=hold + "\n" + self.issue["description"]):
+                self.assertFalse(self.tick(applying=False)["checks"])
         self.assertEqual(self.tick(applying=False)["checks"][0]["kind"], "permission_path_unconfirmed")
         self.assertFalse(self.posts)
         self.comments.append(dict(self.comments[0], id=ATTACHMENT, content="/note\n归档",
@@ -801,6 +805,33 @@ class PickupTransportTest(unittest.TestCase):
         self.assertIn(ISSUE, sent["instruction"])
         self.issue.update(revision=9)
         self.tick(400)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_null_directory_is_not_an_empty_card_or_authority_to_send(self):
+        self.empty_card()
+        self.issue.update(description="全卡暂停")
+        self.assertEqual(self.tick(applying=False)["ownership"][0]["status"], "manual_review")
+        self.tick()
+        self.tick(60)
+        self.tick(241)
+        self.assertFalse(self.claims())
+        self.assertFalse(self.posts)
+        self.appointment_read.assert_not_called()
+
+    def test_detail_must_match_the_directory_before_reading_history(self):
+        route = self.route
+        for change in (dict(revision=8), dict(id=RUN), dict(workspace_id=PROJECT),
+                       dict(project_id=ISSUE), dict(restricted=True)):
+            def changed(method, path, body):
+                if path == "/api/issues/" + ISSUE:
+                    return 200, dict(self.issue, **change), {}
+                return route(method, path, body)
+            with self.subTest(change=change), patch.object(self, "route", changed):
+                self.assertTrue(self.tick()["unknown"])
+        self.assertFalse(any("/task-runs" in path for _, path in self.requests))
+        self.assertFalse(self.posts)
+        self.assertFalse(self.claims())
+        self.tick()
         self.assertEqual(len(self.posts), 1)
 
     def test_ownership_recheck_without_activity_and_recurrence(self):
@@ -1015,6 +1046,27 @@ class PickupTransportTest(unittest.TestCase):
         self.assertEqual(self.posts, [])
         self.appointment_read.assert_not_called()
 
+    def test_stop_overrides_ready_checklist_at_discovery_and_before_post(self):
+        self.issue.update(description="全卡暂停\n" + CHECKLIST)
+        self.tick()
+        self.assertFalse(self.posts)
+        self.issue.update(description=CHECKLIST, revision=8)
+        self.comments[0]["content"] = "暂停本卡"
+        self.tick()
+        self.assertFalse(self.posts)
+        self.comments[0]["content"] = "原任务"
+        self.issue.update(revision=9)
+        real = gate
+        def stop(*args):
+            result = real(*args)
+            if args[1] == "claim":
+                self.comments[0]["content"] = "全卡暂停"
+            return result
+        with patch("unblock.pickup.gate", stop):
+            self.assertEqual(self.tick()["checks"][0]["status"], "deferred")
+        self.assertFalse(self.posts)
+        self.assertFalse(self.claims())
+
     def test_archive_note_with_attachment_does_not_create_pickup(self):
         self.source["content"] = "/note\n仅归档附件，沿原任务保存。"
         result = self.tick()
@@ -1073,9 +1125,21 @@ class PickupTransportTest(unittest.TestCase):
         self.rules.append({"id": RULE, "workspace_id": WS, "issue_id": ISSUE, "agent_id": COORDINATOR,
                            "enabled": True, "parent_comment_id": RETURN, "instruction": "原复查",
                            "mode": "once", "kind": "at", "next_fire_at": (self.now + timedelta(minutes=2)).isoformat()})
-        self.tick(10)
+        self.assertEqual(self.tick(10)["checks"][0]["revisit"],
+                         (self.now + timedelta(minutes=5)).isoformat())
+        self.requests.clear()
+        self.assertEqual(self.tick(60)["inspected"], 0)
+        self.assertFalse(any("/api/issues/" in path for _, path in self.requests))
+        self.issue["revision"] += 1
+        self.assertEqual(self.tick(90)["inspected"], 1)
+        self.issue["last_activity_at"] = (self.now - timedelta(seconds=230)).isoformat()
+        self.assertEqual(self.tick(120)["inspected"], 1)
         self.assertEqual(self.posts, [])
         self.assertEqual(self.claims(), [])
+        self.rules.clear()
+        self.assertEqual(self.tick(299)["inspected"], 0)
+        self.assertEqual(self.tick(300)["inspected"], 1)
+        self.assertEqual(len(self.posts), 1)
 
     def test_cloud_reservation_blocks_only_the_current_pickup_attempt(self):
         self.assertEqual(self.reservation("claim", "a" * 64), "won")
