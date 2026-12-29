@@ -422,6 +422,74 @@ class PickupTransportTest(unittest.TestCase):
             self.assertEqual(self.tick(181)["checks"][0]["source_run"], RUN)
         self.assertFalse(self.posts)
 
+    def test_no_checklist_never_infers_readiness_from_a_mention_or_archive(self):
+        self.issue.update(description="等待许可")
+        self.assertFalse(self.tick(applying=False)["checks"])
+        self.source.update(content=f"[@负责人](mention://agent/{LEAD}) 请核附件。")
+        self.runs.append(dict(id=RUN, workspace_id=WS, issue_id=ISSUE, agent_id=LEAD,
+                              status="failed", created_at=self.source["created_at"],
+                              completed_at=self.source["created_at"], trigger_comment_id=RETURN))
+        for desc in ("等待许可", "", CHECKLIST.replace("待接", "等待")):
+            with patch.dict(self.issue, description=desc):
+                self.assertFalse(self.tick(applying=False)["checks"])
+        self.assertFalse(self.posts)
+
+    def test_no_checklist_permission_and_completion_are_not_new_instructions(self):
+        self.stage_return()
+        self.issue.update(description="按原授权核对")
+        self.assertFalse(self.tick(applying=False)["checks"])
+        self.runs.clear()
+        self.failed_assignment()
+        self.issue.update(description="核查工作区")
+        self.assertFalse(self.tick(applying=False)["checks"])
+        self.assertFalse(self.posts)
+
+    def test_unmarked_direct_failure_requires_no_handoff_and_no_hold(self):
+        self.failed_assignment()
+        self.issue.update(description="核查原件")
+        self.runs[0].update(status="failed")
+        self.assertFalse(self.tick(applying=False)["checks"])
+        self.comments.clear()
+        for desc in ("暂停", "等待许可", "等外部回件", "已请示", "AUTHZ-REQUEST/1 {}", "待审批"):
+            with self.subTest(desc=desc), patch.dict(self.issue, description=desc):
+                self.assertFalse(self.tick(applying=False)["checks"])
+        self.comments.append(dict(self.source, source_task_id=None, content="/note 已接手"))
+        self.assertFalse(self.tick(applying=False)["checks"])
+        self.comments.clear()
+        with patch.dict(self.runs[0]["attribution"], precise=False):
+            self.assertFalse(self.tick(applying=False)["checks"])
+        self.rules.append(dict(id=RULE, workspace_id=WS, issue_id=ISSUE, enabled=True))
+        self.assertTrue(self.tick(applying=False)["covered"])
+        self.rules.clear()
+        for status in ("failed", "timed_out"):
+            with patch.dict(self.runs[0], status=status):
+                self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
+
+    def test_unmarked_direct_failure_yields_to_parent_and_reconciles_unknown(self):
+        parent, notice, reply, task = self.parent_recovery()
+        self.issue.update(description="")
+        self.assertTrue(self.tick(applying=False)["parent_received"])
+        self.assertFalse(self.posts)
+        reply.update(content="未接手")
+        self.lose_ack = self.hide_saved_rules = True
+        self.tick()
+        self.assertIsNone(self.claims()[0][1])
+        self.tick(1, release="restart")
+        self.assertEqual(len(self.posts), 1)
+        self.assertIsNone(self.posts[0]["parent_comment_id"])
+        self.hide_saved_rules = False
+        self.settings["mode"] = "drain"
+        self.tick(2)
+        self.assertIsNone(self.claims()[0][1])
+        started = (self.now + timedelta(seconds=3)).isoformat()
+        self.rules[0].update(enabled=False, last_task_id=ATTACHMENT, last_task_status="running")
+        event = dict(id=ATTACHMENT, status="running", created_at=started, started_at=started)
+        self.rule_runs.append(event)
+        self.runs.append(dict(event, issue_id=ISSUE, workspace_id=WS, agent_id=COORDINATOR))
+        self.tick(4)
+        self.assertEqual(json.loads(self.claims()[0][1])["run_id"], ATTACHMENT)
+        self.assertEqual(len(self.posts), 1)
+
     def test_failed_assignment_without_post_recovers_on_issue_after_lost_ack(self):
         self.failed_assignment()
         self.comments.clear()

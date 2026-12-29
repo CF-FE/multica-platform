@@ -68,7 +68,9 @@ def receipt(card, lead, user, runs, comments, since, now, rows):
         if not ready:
             return None
     gap = find_signal(card, lead, runs, comments, since, now, grace=0)
-    if gap or not comments or card.get("blocked_count"):
+    # Without a checklist only a verified downstream return proves a gap.
+    # A failed mention on its own does not establish readiness.
+    if rows is None or gap or not comments or card.get("blocked_count"):
         return gap
     # A trusted supplement on a ready card, without a subsequent pickup.
     # A plain archived note, a checklist alone or an arbitrary member cannot trigger a Run.
@@ -260,9 +262,11 @@ def inspect(get, card, lead, user, since, now, next_since=None, failure_since=No
     if START in desc or END in desc:
         _, owner, review, items = parse(desc)
         rows = evaluate(owner, review, items)["items"]
+    elif continuation.waiting(card, comments):
+        return "quiet", None
     signal = receipt(card, lead, user, runs, comments, since, now, rows)
-    if not signal and (next_since or failure_since) and rows is not None:
-        if next_since:
+    if not signal and (next_since or failure_since):
+        if next_since and rows is not None:
             signal = continuation.candidate(card, lead, user, runs, comments, rows, next_since, now)
         elif failure_since:
             signal = continuation.failure(card, lead, runs, comments, rows, failure_since, now)

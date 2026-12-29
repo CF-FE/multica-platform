@@ -3,6 +3,7 @@ import unittest
 from uuid import UUID
 
 from unblock.pickup_signals import find_signal
+from unblock.pickup import inspect
 
 
 def ids(*numbers):
@@ -54,6 +55,21 @@ class TestPickupSignals(unittest.TestCase):
     def signal(self, *, lead=LEAD, since=19, now=250, grace=180):
         return find_signal(self.card, lead, self.runs, self.posts, START + timedelta(seconds=since),
                            START + timedelta(seconds=now), grace)
+
+    def test_unmarked_receipt_requires_a_return_not_an_archive(self):
+        def get(path, *args, **kwargs):
+            return self.runs if "/task-runs?" in path else self.posts
+
+        def check():
+            return inspect(get, self.card, LEAD, MEMBER, START, START + timedelta(seconds=250))[0]
+
+        self.assertEqual(check(), "candidate")
+        self.posts[2]["content"] = "/note 归档"
+        self.assertEqual(check(), "quiet")
+        self.posts[2]["content"] = "/note continuation-return.v1"
+        self.assertEqual(check(), "candidate")
+        self.card["description"] = "全卡暂停"
+        self.assertEqual(check(), "quiet")
 
     def test_attached_return_stable_across_scan_time(self):
         signal = self.signal()

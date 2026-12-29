@@ -47,6 +47,16 @@ def _hold(text):
     return bool(_STOP.search(text))
 
 
+def waiting(card, comments):
+    """Free text can veto a reminder, never establish readiness or permission."""
+    def held(text):
+        return (_hold(text) or _EXTERNAL.search(text) or _RECHECK.search(text)
+                or _MANAGED.search(text) or re.search(r"等待|待(?:审批|批复|许可|授权|确认|签核|决定)", text))
+
+    return held(card.get("description") or "") or any(
+        held(c.get("content") or "") for c in comments if not c.get("resolved_at") and not c.get("deleted_at"))
+
+
 def _signal(kind, post, at):
     return dict(kind=kind, source_id=post["id"], source_run_id=post.get("source_task_id"),
                 at=at.isoformat(), key="next:" + post["id"])
@@ -57,10 +67,11 @@ def failure(card, lead, runs, comments, items, since, now):
     worker = card.get("assignee_id")
     if not worker or worker == lead or not eligible(card, worker):
         return None
-    pending = [i for i in items if i["status"] in {"待办", "待接", "在办"}
-               and not i["unmet_dependencies"]]
-    if not pending or any(_MANAGED.search(i["next"]) or _hold(i["next"]) for i in pending):
-        return None
+    if items is not None:
+        pending = [i for i in items if i["status"] in {"待办", "待接", "在办"}
+                   and not i["unmet_dependencies"]]
+        if not pending or any(_MANAGED.search(i["next"]) or _hold(i["next"]) for i in pending):
+            return None
     task = max((r for r in runs if r["agent_id"] == worker), default=None,
                key=lambda r: _time(r["created_at"]))
     if (not task or task.get("kind") != "direct" or _links(task) != set()
@@ -77,6 +88,12 @@ def failure(card, lead, runs, comments, items, since, now):
     if any(r is not task and (_time(r["created_at"]) >= created or _links(r) is None
                               or r["status"] in ACTIVE) for r in runs):
         return None
+    if items is None:
+        # Without checklist evidence only an unreported direct failure qualifies.
+        # A completed Run or a new post belongs to the actual receiver.
+        if task["status"] not in FAILED or any(c.get("source_task_id") == task["id"]
+                                              or _time(c["created_at"]) >= created for c in comments):
+            return None
     # A direct assignment has no parent comment. Check the latest live
     # instruction on each side, without treating historical holds as current.
     for role in ("member", "lead"):
