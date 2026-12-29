@@ -51,10 +51,11 @@ def waiting(card, comments):
     """Free text can veto a reminder, never establish readiness or permission."""
     def held(text):
         return (_hold(text) or _EXTERNAL.search(text) or _RECHECK.search(text)
-                or _MANAGED.search(text) or re.search(r"等待|待(?:审批|批复|许可|授权|确认|签核|决定)", text))
+                or _MANAGED.search(text) or re.search(r"撤权|撤回授权|停令|等待|待(?:审批|批复|许可|授权|确认|签核|决定)", text))
 
     return held(card.get("description") or "") or any(
-        held(c.get("content") or "") for c in comments if not c.get("resolved_at") and not c.get("deleted_at"))
+        held(c.get("content") or "") for c in comments
+        if c.get("type") != "system" and not c.get("resolved_at") and not c.get("deleted_at"))
 
 
 def _signal(kind, post, at):
@@ -90,7 +91,12 @@ def failure(card, lead, runs, comments, items, since, now):
         return None
     if items is None:
         # Without checklist evidence only an unreported direct failure qualifies.
-        # A completed Run or a new post belongs to the actual receiver.
+        # System diagnostics are not agent replies. Never interpret error text.
+        comments = [c for c in comments if not (
+            c.get("type") == "system" and c.get("author_type") == "agent"
+            and c.get("author_id") == worker and c.get("source_task_id") == task["id"]
+            and c.get("revision") == 1 and not c.get("deleted_at") and not c.get("resolved_at")
+            and not c.get("attachments") and _time(c["created_at"]) == end)]
         if task["status"] not in FAILED or any(c.get("source_task_id") == task["id"]
                                               or _time(c["created_at"]) >= created for c in comments):
             return None

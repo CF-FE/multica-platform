@@ -450,7 +450,7 @@ class PickupTransportTest(unittest.TestCase):
         self.runs[0].update(status="failed")
         self.assertFalse(self.tick(applying=False)["checks"])
         self.comments.clear()
-        for desc in ("暂停", "等待许可", "等外部回件", "已请示", "AUTHZ-REQUEST/1 {}", "待审批"):
+        for desc in ("暂停", "撤权", "停令保留", "等待许可", "等外部回件", "已请示", "AUTHZ-REQUEST/1 {}", "待审批"):
             with self.subTest(desc=desc), patch.dict(self.issue, description=desc):
                 self.assertFalse(self.tick(applying=False)["checks"])
         self.comments.append(dict(self.source, source_task_id=None, content="/note 已接手"))
@@ -464,6 +464,27 @@ class PickupTransportTest(unittest.TestCase):
         for status in ("failed", "timed_out"):
             with patch.dict(self.runs[0], status=status):
                 self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
+
+    def test_unmarked_system_diagnostic_is_not_a_handoff(self):
+        self.failed_assignment()
+        self.issue.update(description="")
+        self.runs[0].update(status="failed")
+        diagnostic = dict(self.source, type="system", content="等待许可 暂停 AUTHZ-REQUEST/1")
+        self.comments[:] = [diagnostic]
+        for change in (dict(type="comment", content="交付原件"), dict(author_type="member"), dict(author_id=LEAD),
+                       dict(source_task_id=ATTACHMENT), dict(attachments=[{"id": ATTACHMENT}]),
+                       dict(revision=2), dict(created_at=self.now.isoformat()), dict(deleted_at=self.cutover)):
+            with self.subTest(change=change), patch.dict(diagnostic, change):
+                self.assertFalse(self.tick(applying=False)["checks"])
+        self.comments.append(dict(diagnostic, id=ATTACHMENT, type="comment", author_id=LEAD,
+                                  source_task_id=None, content="已接手"))
+        self.assertFalse(self.tick(applying=False)["checks"])
+        self.comments.pop()
+        self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
+        with patch.dict(diagnostic, content=""):
+            self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
+        with patch.dict(self.runs[0], kind="comment", trigger_comment_id=THREAD):
+            self.assertFalse(self.tick(applying=False)["checks"])
 
     def test_unmarked_direct_failure_yields_to_parent_and_reconciles_unknown(self):
         parent, notice, reply, task = self.parent_recovery()
