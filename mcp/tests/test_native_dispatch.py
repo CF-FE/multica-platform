@@ -14,7 +14,7 @@ import unittest
 from uuid import UUID
 
 from multica_backend.delivery import DeliveryLedger, DispatchCommand, HistoricalIssueUnverified, NewIssue, UnverifiedIssue
-from multica_backend.issue_checklist import END, START, evaluate, parse
+from multica_backend.issue_checklist import END, START
 from multica_backend.native_dispatch import MulticaDispatch
 from multica_backend.native_http import NativeHTTP, NativeHTTPError
 
@@ -233,13 +233,7 @@ class NativeDispatchTest(unittest.TestCase):
             "properties": {PROPERTY: result.correlation},
         })
         self.assertEqual(self.fixture.issues[ISSUE]["description"], description)
-        _, owner, review, items = parse(description)
-        self.assertIn(COORDINATOR, owner)
-        self.assertEqual(list(items), ["delivery"])
-        self.assertEqual(items["delivery"]["title"], COMMAND.new_issue.title)
-        view = evaluate(owner, review, items)
-        self.assertEqual(view["ready_item_ids"], [])
-        self.assertFalse(view["review_ready"])
+        self.assertEqual(description, "")
         self.assertEqual(self.fixture.previews, [
             {"is_create": True, "status": "todo", "project_id": PROJECT,
              "assignee_type": "agent", "assignee_id": COORDINATOR}
@@ -268,19 +262,29 @@ class NativeDispatchTest(unittest.TestCase):
                 self.assertEqual(self.deliver(command, f"keep-{sequence}").state, "confirmed")
                 self.assertEqual(self.fixture.issues[ISSUE]["description"], description)
 
-    def test_create_keeps_exact_body_with_fenced_examples_and_flattens_title(self):
+    def test_create_keeps_exact_body_with_fenced_examples(self):
         description = f"  参阅清单说明\r\n\r\n````md\r\n{START}\r\n### 推进清单\r\n```\r\n- [ ] 示例\r\n{END}\r\n"
         new_issue = NewIssue("复核|候选\n[第 1 版]", "todo", description)
         self.assertEqual(self.deliver(replace(COMMAND, new_issue=new_issue)).state, "confirmed")
         stored = self.fixture.issues[ISSUE]["description"]
-        self.assertTrue(stored.endswith("\n\n" + description))
-        _, _, _, items = parse(stored)
-        self.assertEqual(items["delivery"]["title"], r"复核｜候选 \[第 1 版\]")
+        self.assertEqual(stored, description)
+        self.assertEqual(self.fixture.creates[0]["title"], new_issue.title)
 
-    def test_hyphen_title_is_a_delivery_label(self):
-        self.deliver(replace(COMMAND, new_issue=NewIssue("-", "todo")))
-        _, _, _, items = parse(self.fixture.issues[ISSUE]["description"])
-        self.assertEqual(items["delivery"]["title"], r"\-")
+    def test_legacy_generated_description_is_not_rewritten_on_unknown_or_confirmed_replay(self):
+        self.fixture.drop_create_reply = True
+        with self.assertRaises(NativeHTTPError):
+            self.deliver()
+        legacy = f"{START}\n### 推进清单\n交付主责：暂由已指派协调员接单\n{END}"
+        self.fixture.issues[ISSUE]["description"] = legacy
+        self.ledger = DeliveryLedger(self.path)
+        self.fixture.calls.clear()
+        result = self.deliver()
+        self.assertEqual(result.state, "confirmed")
+        self.assertEqual(self.deliver(), result)
+        self.assertTrue(self.fixture.calls)
+        self.assertTrue(all(method == "GET" for method, _ in self.fixture.calls))
+        self.assertEqual(self.fixture.issues[ISSUE]["description"], legacy)
+        self.assertEqual(len(self.fixture.creates), 1)
 
     def test_inflight_retry_cannot_repeat_native_post(self):
         self.fixture.create_started = threading.Event()

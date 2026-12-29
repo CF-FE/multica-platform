@@ -279,6 +279,17 @@ class IntegratedGatewayTest(unittest.TestCase):
                                                              {k: v for k, v in args.items() if k != "instance_id"})
             self.assertEqual(gateway.call(PRINCIPAL, "create_doc_folder", args), {"error": {"code": "request_conflict"}})
 
+    def test_plain_dispatch_preserves_description_and_original_receipt(self):
+        body = "  按原卡验收。\r\n保留原文和行尾空格  \r\n"
+        args = {**SCOPE, "request_id": REQ, "new_issue": {**NEW["new_issue"], "description": body}}
+        receipt = self.gw.call(PRINCIPAL, "dispatch_issue", args)
+        self.assertEqual(receipt["state"], "confirmed")
+        self.assertEqual(self.native.creates[0]["description"], body)
+        self.assertEqual(self.gw.call(PRINCIPAL, "dispatch_issue", args), receipt)
+        changed = {**args, "new_issue": {**args["new_issue"], "description": body.strip()}}
+        self.assertEqual(self.gw.call(PRINCIPAL, "dispatch_issue", changed)["error"]["code"], "request_conflict")
+        self.assertEqual(self.counts(), (1, 1, 1, 1, 0, 0))
+
     def test_streamable_http_dispatch_receipt_and_duplicate(self):
         app = build_app(self.gw, TOOL_CATALOG, LoopbackOAuth())
         with serve_loopback(app) as client:
@@ -292,9 +303,8 @@ class IntegratedGatewayTest(unittest.TestCase):
             self.assertEqual(receipt["state"], "confirmed", receipt)
             self.assertEqual(receipt, call("dispatch_issue", NEW))
             checklist = call("get_issue", {**SCOPE, "issue_id": ISSUE, "include_checklist": True})["checklist"]
-            self.assertEqual(checklist["status"], "present")
-            self.assertEqual([(item["title"], item["status"]) for item in checklist["items"]],
-                             [(NEW["new_issue"]["title"], "待接")])
+            self.assertEqual(checklist, {"status": "missing"})
+            self.assertNotIn("coordination-checklist", self.native.creates[0]["description"])
             self.assertEqual(receipt, call("get_dispatch", {**SCOPE, "request_id": REQ}))
             self.assertEqual(call("get_dispatch_result", {**SCOPE, "request_id": REQ, "version": 1})["read_ack_status"],
                              "recorded")

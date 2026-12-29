@@ -66,7 +66,7 @@ TOOL_CATALOG = [
           _schema({**_SCOPE, "issue_id": _ID, "include_checklist": {"type": "boolean"}}, *_SCOPE, "issue_id")),
     _tool("list_issue_runs", "List the visible native Runs of one Issue.", _schema({**_SCOPE, "issue_id": _ID}, *_SCOPE, "issue_id")),
     _tool("get_run", "Read a specific Run of a verified Issue.", _schema({**_SCOPE, "issue_id": _ID, "run_id": _ID}, *_SCOPE, "issue_id", "run_id")),
-    _tool("dispatch_issue", "Create and assign a project Issue with a one-item checklist when none is supplied, "
+    _tool("dispatch_issue", "Create and assign a project Issue without adding a checklist, "
           "or link an existing Issue without starting it. Reuse the original request ID on retry.", _DISPATCH, read=False),
     _tool("get_dispatch", "Look up the authenticated caller's dispatch receipt.", _schema(_RECEIPT, *_RECEIPT)),
     _tool("get_dispatch_acceptance", "Read the coordinator's native acceptance and independent Run startup evidence for the original Mailbox dispatch.",
