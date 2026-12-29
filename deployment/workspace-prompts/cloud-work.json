@@ -24,11 +24,11 @@
         ]
       },
       "sha256": {
-        "dsh-ops/audio-review-instructions.md": "499a4e5769646da11e81a502bf5832d5100db2ea8a4a108dcb6e75ced2a98f69",
+        "dsh-ops/audio-review-instructions.md": "79369cc2250d235ea46558e6242a107432dbe4206c8fd8b8c187e52b595c4d50",
         "workspace-prompts/delivery-handoff.json": "3b8be9672930f9f2f88600d4658192c18fe5c67799ab7acc550ecc9a090dceae",
         "workspace-prompts/dsh-reviewer-fanren.txt": "5b29015113a003b292771eaa8ce86995c188e6291b145e16c8e38e9a7c2bd072",
         "workspace-prompts/mac-reviewer.txt": "5f2666e9e726795a142a9f72c62b4554ba5485115e940c8ce76683ee3c421a4c",
-        "workspace-prompts/quality-routing.txt": "1e4ba3c0a7c86ecf498d9f018ef71615452c80dc5dea0010e6bb5f8d68b76e00",
+        "workspace-prompts/quality-routing.txt": "4b93fca8e3a4b2a863d9611921a11b635da135e600e9bbd9f8f4eeb431baff54",
         "workspace-prompts/review-workflows.json": "05db97bba38d9879224051d6ce116b48c96c780b1c621960fe7f53d04b709e80"
       }
     }

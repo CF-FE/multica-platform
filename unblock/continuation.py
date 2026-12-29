@@ -21,8 +21,9 @@ _EXTERNAL = re.compile(r"等外部|等待外部|外部排期|已请示|已送签
 _RECHECK = re.compile(r"复查时间|(?:最迟|\d{1,2}[:：]\d\d|\d{4}-\d\d-\d\d).{0,24}(?:复查|回查|再查|核回)|"
                       r"(?:复查|回查|再查|核回).{0,16}\d{1,2}[:：]\d\d")
 _PERMISSION = re.compile(r"授权|许可|批准|请示|审批")
-_CARD_HOLD = re.compile(r"(?:本卡|全卡|整卡|整个任务|所有分支|全部)(?:均|请|先|立即|一律|都|[，： ]){0,3}(?:暂停|停止|暂缓|取消|搁置)|"
-                        r"(?:暂停|停止|暂缓|取消|搁置)(?:本卡|全卡|整卡|整个任务|所有分支|全部)")
+_CARD_SCOPE = r"(?:本卡|全卡|整卡|整个任务|所有分支|全部)"
+_CARD_HOLD = re.compile(_CARD_SCOPE + r"(?:均|请|先|立即|一律|都|[，： ]){0,3}(?:暂停|停止|暂缓|取消|搁置)|"
+                        r"(?:暂停|停止|暂缓|取消|搁置)" + _CARD_SCOPE)
 
 
 def eligible(card, lead):
@@ -53,10 +54,45 @@ def card_paused(card, comments=()):
         if c.get("type") != "system" and not c.get("resolved_at") and not c.get("deleted_at"))
 
 
+def _stop_or_managed(text):
+    return _hold(text) or _MANAGED.search(text) or re.search(r"撤权|撤回授权|停令", text)
+
+
 def waiting(text):
     """Free text can veto a reminder, never establish readiness or permission."""
-    return (_hold(text) or _EXTERNAL.search(text) or _RECHECK.search(text)
-            or _MANAGED.search(text) or re.search(r"撤权|撤回授权|停令|等待|待(?:审批|批复|许可|授权|确认|签核|决定)", text))
+    return (_stop_or_managed(text) or _EXTERNAL.search(text) or _RECHECK.search(text)
+            or re.search(r"等待|待(?:审批|批复|许可|授权|确认|签核|决定)", text))
+
+
+def separate_waits(signal, comments, waits):
+    """Only a proven directed return can be independent of older waits on other roots."""
+    if not signal or signal["kind"] != "directed_pickup_missing":
+        return False
+    posts = {c["id"]: c for c in comments}
+
+    def chain(post):
+        ids = set()
+        while post:
+            if post["id"] in ids or not _source_comment(post):
+                return set()
+            ids.add(post["id"])
+            post = posts.get(post["parent_id"])  # _comment_history checked every link.
+        return ids
+
+    receipt = posts[signal["source_id"]]
+    branch = chain(receipt)
+    if not branch:
+        return False
+    runs = {posts[key].get("source_task_id") for key in branch} - {None}
+    for wait in waits:
+        other = chain(wait)
+        if (not other or branch & other or _time(wait["created_at"]) >= _time(receipt["created_at"])
+                or _stop_or_managed(wait["content"]) or re.search(_CARD_SCOPE, wait["content"])
+                or any(posts[key].get("source_task_id") in runs for key in other)
+                or any(ref in wait["content"] for ref in branch | runs)
+                or any(ref in posts[key]["content"] for key in branch for ref in other)):
+            return False
+    return True
 
 
 def _signal(kind, post, at):

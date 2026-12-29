@@ -71,6 +71,34 @@ class TestPickupSignals(unittest.TestCase):
         self.card["description"] = "全卡暂停"
         self.assertEqual(check(), "quiet")
 
+    def test_directed_return_is_distinct_from_an_older_wait_on_another_root(self):
+        def check():
+            def get(path, *args, **kwargs):
+                return self.runs if "/task-runs?" in path else self.posts
+            return inspect(get, self.card, LEAD, MEMBER, START, START + timedelta(seconds=250))[0]
+
+        self.posts.append(post(SECOND_ROOT, None, MEMBER, None, 3, "另一分支等待审批", author_type="member"))
+        self.assertEqual(check(), "quiet")  # An undirected legacy result is not enough.
+        self.posts[2]["content"] = mention(LEAD) + " 请接回"
+        self.assertEqual(check(), "candidate")
+        self.posts[-1]["content"] = "无需等待，可以继续"
+        self.assertEqual(check(), "candidate")
+        self.runs.append(task(PICKUP_RUN, LEAD, RETURN, 62, 73))
+        self.assertEqual(check(), "quiet")
+        self.runs.pop()
+        self.card["description"] = "本卡等待审批"
+        self.assertEqual(check(), "quiet")
+        self.card["description"] = ""
+        original = self.posts[-1]
+        for change in (dict(parent_id=ROOT), dict(parent_id=HANDOFF), dict(parent_id=SECOND_ROOT),
+                       dict(created_at=at(55), updated_at=at(55)), dict(source_task_id=OWNER_RUN),
+                       dict(revision=2), dict(content=f"{HANDOFF} 等待审批"),
+                       dict(content="全卡等待审批"), dict(content="暂停本卡"), dict(content="停令"),
+                       dict(content="撤权"), dict(content="AUTHZ-REQUEST/1 {}")):
+            with self.subTest(change=change):
+                self.posts[-1] = dict(original, **change)
+                self.assertEqual(check(), "quiet")
+
     def test_attached_return_stable_across_scan_time(self):
         signal = self.signal()
         self.assertEqual(signal["kind"], "return_handoff_missing")

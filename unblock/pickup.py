@@ -264,12 +264,15 @@ def inspect(get, card, lead, user, since, now, next_since=None, failure_since=No
         desc = desc.replace("".join(section), "")
     if continuation.card_paused(card, comments) or continuation.waiting(desc):
         return "quiet", None
-    # Legacy permission checks distinguish a pending request from an absent one.
-    if any(continuation.waiting(c.get("content") or "") for c in comments
-           if c.get("type") != "system" and not c.get("resolved_at") and not c.get("deleted_at")):
-        if rows is None:
-            return "quiet", None
-        signal = None
+    waits = [c for c in comments if c.get("type") != "system" and not c.get("resolved_at")
+             and not c.get("deleted_at") and continuation.waiting(c.get("content") or "")]
+    if waits:
+        signal = find_signal(card, lead, runs, comments, since, now, grace=0)
+        if not continuation.separate_waits(signal, comments, waits):
+            if rows is None:
+                return "quiet", None
+            # Legacy permission checks distinguish a pending request from an absent one.
+            signal = None
     else:
         signal = receipt(card, lead, user, runs, comments, since, now, rows)
     if not signal and (next_since or failure_since):

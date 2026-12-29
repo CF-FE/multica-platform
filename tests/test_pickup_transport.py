@@ -1046,6 +1046,36 @@ class PickupTransportTest(unittest.TestCase):
         self.assertEqual(self.posts, [])
         self.appointment_read.assert_not_called()
 
+    def test_directed_return_rechecks_wait_scope_before_post(self):
+        self.issue.update(description="")
+        self.comments[0].update(author_type="agent", author_id=LEAD, source_task_id=RUN,
+                                content=f"[@审核](mention://agent/{SUPPLIER}) 请独审")
+        self.source.update(author_type="agent", author_id=SUPPLIER, source_task_id=PREVIOUS_CASE,
+                           content=f"[@负责人](mention://agent/{LEAD}) 请接回", attachments=[])
+        self.runs = [dict(id=key, agent_id=agent, issue_id=ISSUE, workspace_id=WS, status="completed",
+                          created_at=when, started_at=when, completed_at=when, trigger_comment_id=parent)
+                     for key, agent, when, parent in [(RUN, LEAD, self.cutover, None),
+                                                     (PREVIOUS_CASE, SUPPLIER, self.source["created_at"], THREAD)]]
+        other = dict(self.comments[0], id=ATTACHMENT, author_type="member", author_id=USER,
+                     source_task_id=None, content="另一分支等待审批")
+        self.comments.append(other)
+        self.assertEqual(self.tick(applying=False)["checks"][0]["source"], RETURN)
+        real = gate
+        def attach_wait(*args):
+            result = real(*args)
+            if args[1] == "claim":
+                other["parent_id"] = THREAD
+            return result
+        with patch("unblock.pickup.gate", attach_wait):
+            self.assertEqual(self.tick()["checks"][0]["status"], "deferred")
+        self.assertFalse(self.posts)
+        self.assertFalse(self.claims())
+        other["parent_id"] = None
+        self.tick()
+        self.tick(181, release="restart")
+        self.assertEqual([p["parent_comment_id"] for p in self.posts], [RETURN])
+        self.assertEqual(len(self.claims()), 1)
+
     def test_stop_overrides_ready_checklist_at_discovery_and_before_post(self):
         self.issue.update(description="全卡暂停\n" + CHECKLIST)
         self.tick()
