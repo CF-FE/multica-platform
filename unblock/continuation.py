@@ -96,7 +96,7 @@ def failure(card, lead, runs, comments, items, since, now):
             c.get("type") == "system" and c.get("author_type") == "agent"
             and c.get("author_id") == worker and c.get("source_task_id") == task["id"]
             and c.get("revision") == 1 and not c.get("deleted_at") and not c.get("resolved_at")
-            and not c.get("attachments") and _time(c["created_at"]) == end)]
+            and not c.get("attachments") and end <= _time(c["created_at"]) <= now)]
         if task["status"] not in FAILED or any(c.get("source_task_id") == task["id"]
                                               or _time(c["created_at"]) >= created for c in comments):
             return None

@@ -473,7 +473,8 @@ class PickupTransportTest(unittest.TestCase):
         self.comments[:] = [diagnostic]
         for change in (dict(type="comment", content="交付原件"), dict(author_type="member"), dict(author_id=LEAD),
                        dict(source_task_id=ATTACHMENT), dict(attachments=[{"id": ATTACHMENT}]),
-                       dict(revision=2), dict(created_at=self.now.isoformat()), dict(deleted_at=self.cutover)):
+                       dict(revision=2), dict(created_at=self.cutover), dict(deleted_at=self.cutover),
+                       dict(created_at=(self.now + timedelta(seconds=1)).isoformat())):
             with self.subTest(change=change), patch.dict(diagnostic, change):
                 self.assertFalse(self.tick(applying=False)["checks"])
         self.comments.append(dict(diagnostic, id=ATTACHMENT, type="comment", author_id=LEAD,
@@ -481,8 +482,10 @@ class PickupTransportTest(unittest.TestCase):
         self.assertFalse(self.tick(applying=False)["checks"])
         self.comments.pop()
         self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
-        with patch.dict(diagnostic, content=""):
-            self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
+        end = datetime.fromisoformat(self.runs[0]["completed_at"])
+        for delta in (timedelta(milliseconds=4), timedelta(seconds=1)):
+            with patch.dict(diagnostic, content="", created_at=(end + delta).isoformat()):
+                self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
         with patch.dict(self.runs[0], kind="comment", trigger_comment_id=THREAD):
             self.assertFalse(self.tick(applying=False)["checks"])
 
