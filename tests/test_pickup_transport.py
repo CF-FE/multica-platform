@@ -239,6 +239,21 @@ class PickupTransportTest(unittest.TestCase):
         self.assertNotIn("WRITE_OWNER", post["instruction"])
         self.assertEqual(len(self.claims()), 1)
 
+    def test_followup_reads_rules_once_in_discovery_and_rechecks_before_claim(self):
+        self.stage_return()
+        request = ("GET", f"/api/issues/{ISSUE}/wakeups")
+
+        def concurrent_wakeup(*args):
+            self.assertEqual(self.requests.count(request), 1)
+            self.rules.append(dict(id=OTHER_RULE, workspace_id=WS, issue_id=ISSUE, enabled=True))
+            return self.appointment
+
+        self.appointment_read.side_effect = concurrent_wakeup
+        self.assertEqual(self.tick()["checks"][0]["status"], "deferred")
+        self.assertEqual(self.requests.count(request), 2)
+        self.assertFalse(self.claims())
+        self.assertFalse(self.posts)
+
     def test_failed_assignment_waits_for_wakeup_and_rechecks_assignee(self):
         self.failed_assignment()
         self.runs[0].update(status="failed")

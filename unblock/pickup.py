@@ -629,8 +629,9 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                     prior = db.execute("SELECT 1 FROM unblock_notifications WHERE checkpoint_id=?",
                                        (tag,)).fetchone()
                     if not prior:
-                        rules = _rules(get, card)
-                        if any(outstanding_wakeup(rule) for rule in rules):
+                        # scheduled() already checked native wakeups for followups.
+                        # check_ready() and notify() still refresh before claim and POST.
+                        if not followup and any(outstanding_wakeup(rule) for rule in _rules(get, card)):
                             row.update(status="deferred", reason="wakeup_exists")
                             continue
                         binding = read_appointment(base["appointment_ssh_config"], base["instance_id"], ws)
