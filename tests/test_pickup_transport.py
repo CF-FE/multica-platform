@@ -422,6 +422,82 @@ class PickupTransportTest(unittest.TestCase):
             self.assertEqual(self.tick(181)["checks"][0]["source_run"], RUN)
         self.assertFalse(self.posts)
 
+    def failed_with_reaction(self):
+        self.failed_assignment()
+        self.issue.update(description="")
+        self.runs[0].update(status="failed")
+        self.comments.clear()
+        self.rules.append(dict(id=OTHER_RULE, workspace_id=WS, issue_id=ISSUE, enabled=True,
+                               agent_id=SUPPLIER, kind="event", mode="once", event_types=["reaction.added"],
+                               fire_count=0, parent_comment_id=None, on_timeout="end",
+                               instruction="等待表情", last_task_id=None, last_task_status=None))
+
+    def test_unrelated_reaction_does_not_mask_failure_or_duplicate_a_lost_ack(self):
+        self.failed_with_reaction()
+        minimal = {k: self.rules[0][k] for k in ("id", "workspace_id", "issue_id", "enabled", "agent_id",
+                                                "kind", "mode", "event_types", "fire_count")}
+        with patch.dict(self.rules[0], minimal, clear=True):
+            self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
+        for events in (["reaction.removed"], ["reaction.added", "reaction.removed"]):
+            with patch.dict(self.rules[0], event_types=events):
+                self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
+        self.lose_ack = True
+        self.tick()
+        self.tick(1, release="restart")
+        post, = self.posts
+        self.assertEqual(post["agent_id"], COORDINATOR)
+        self.assertEqual(len(self.claims()), 1)
+
+    def test_related_active_or_unknown_subscription_still_defers(self):
+        self.failed_with_reaction()
+        for change in (dict(agent_id=LEAD), dict(agent_id=None), dict(fire_count=None), dict(fire_count=1),
+                       dict(event_types=["reaction.added", "task.failed"]), dict(event_types=["unknown"]),
+                       dict(event_types=[]), dict(event_types=["reaction.removed", "unknown"]),
+                       dict(filter_task_id=RUN), dict(source_task_id=RUN), dict(parent_comment_id=THREAD),
+                       dict(filter_agent_id=SUPPLIER), dict(system_rule="child_done"), dict(condition={}),
+                       dict(next_fire_at=self.cutover), dict(last_error="error"), dict(restricted=True),
+                       dict(last_task_id=RUN), dict(last_task_status="running"), dict(on_timeout="wake")):
+            with self.subTest(change=change), patch.dict(self.rules[0], change):
+                self.assertTrue(self.tick(applying=False)["covered"])
+        real = gate
+        def start_during_claim(*args):
+            result = real(*args)
+            if args[1] == "claim":
+                self.rules[0].update(last_task_status="queued")
+            return result
+        with patch("unblock.pickup.gate", start_during_claim):
+            self.assertEqual(self.tick()["checks"][0]["status"], "deferred")
+        self.assertFalse(self.posts)
+
+    def test_unrelated_reaction_exception_never_bypasses_the_live_coordinator(self):
+        self.failed_with_reaction()
+        self.rules[0].update(agent_id=COORDINATOR)
+        check, = self.tick()["checks"]
+        self.assertEqual((check["status"], check["reason"]), ("deferred", "coordinator_wakeup_already_active"))
+        self.assertEqual(self.appointment_read.call_count, 1)
+        self.assertFalse(self.claims())
+        self.assertFalse(self.posts)
+
+    def test_reaction_with_missing_or_untyped_enabled_is_unknown(self):
+        self.failed_with_reaction()
+        del self.rules[0]["enabled"]
+        for fields in ({}, {"enabled": 1}, {"enabled": "true"}, {"enabled": None}):
+            with patch.dict(self.rules[0], fields):
+                self.assertEqual(self.tick()["unknown"], [[ISSUE, "NativeSourceError"]])
+        self.assertFalse(self.claims())
+        self.assertFalse(self.posts)
+
+    def test_fenced_checklist_is_absent_but_a_visible_broken_table_is_invalid(self):
+        self.failed_assignment()
+        self.runs[0].update(status="failed")
+        self.comments.clear()
+        for fence in ("```", "~~~"):
+            self.issue.update(description=f"{fence}markdown\n<!-- coordination-checklist -->\n{fence}")
+            self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
+        self.issue.update(description="<!-- coordination-checklist -->")
+        self.assertEqual(self.tick()["unknown"], [[ISSUE, "ValueError"]])
+        self.assertFalse(self.posts)
+
     def test_no_checklist_never_infers_readiness_from_a_mention_or_archive(self):
         self.issue.update(description="等待许可")
         self.assertFalse(self.tick(applying=False)["checks"])

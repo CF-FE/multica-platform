@@ -250,8 +250,8 @@ def scheduled(signal, rules, runs, lead, now, grace, outstanding):
     tasks = {r["id"]: r for r in runs}
     deadline = None
     for rule in rules:
-        if outstanding(rule):
-            # Leave all existing wakeups and uncertain deliveries to their writer.
+        if outstanding(rule, signal, lead):
+            # Leave related wakeups and uncertain deliveries to their writer.
             due = _time(rule["next_fire_at"]) + grace if rule.get("next_fire_at") else None
             revisit = min(now + timedelta(minutes=15), due) if due and due > now else now + grace
             return None, revisit

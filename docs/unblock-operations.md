@@ -156,7 +156,8 @@ PYTHONPATH=mcp "$py" -B -m unittest discover -s tests -p 'test_*continuation*.py
 - 原服务从 `/etc/multica-unblock/cases.json` 提取唯一操作者连接。原子更新 `/etc/multica-unblock/pickup.json`，保留 root:multica-unblock 0640、instance_id、workspace_id、since 和 mode。用同一服务身份与凭据执行候选 `pickup.py preview --preview-ownership-since <带时区时间>`，只读核范围和异常。核无未决认领后，按实际启用时点写入 `ownership_since`。原回件水位 since 不变。移除新增键可单独停新，当前发行仍对账。切回旧发行前先核完未决，两端共享防重规则保持不变。
 - 查看 `journalctl -u multica-unblock.service` 的 projects、open、grace、busy、inspected、checks 和 unknown。discovery_reads 是发现阶段本机 API 读取次数，不含写前复核、原号对账或模型调用。每轮只有一份工作区巡查结果。核实原生 wakeup ID、父评论、唯一启动 Run 和具名回件后才确认恢复。无新事实时保留每日兜底。
 - 有主接续可先用候选 `pickup.py preview --preview-continuation-since <带时区时间>` 只读核对。启用或移除 `continuation_since` 均须原子保留其余配置。单独停新后保持新版运行，按原号对账 `continuation:` 未决记录。确认 `receipt_json` 未决和跨端未决都清零再撤新版，保留账本。仅看到 gate 完成不能证明 Run 已启动。
-- 停新将 mode 改为 drain，读回本轮退出及正在交接的原号。原服务继续核未决回执。停发不撤已投递的唤醒。排空后在原服务空闲时切回上个发行。若要恢复双入口部署，先核旧登记仍停用，成对还原旧 unit 和 drop-in，再 daemon-reload，确认 pickup.py tick 仍只执行一次。保留原 timer 和 `checkpoints.sqlite3`。不要恢复旧库覆盖新认领。Skill 回退先撤正文新调用说明，再按原 ID 与最新修订还原引用和脚本，保留其他岗位和附件改动。
+- 退役旧逐卡入口前核对服务、定时任务、外部调用和在途进程。确认已切至单入口后，将 `/opt/multica-unblock/run.py` 移至仅 root 可读的备份目录，核对移动前后摘要。保留原 `app`、登记、整卡排除和账本。
+- 停新将 mode 改为 drain，读回本轮退出及正在交接的原号。原服务继续核未决回执。停发不撤已投递的唤醒。排空后在原服务空闲时切回上个单入口发行，无需恢复逐卡脚本。仅回退到双入口部署时，先核旧登记仍停用，从备份核摘要恢复原脚本及配套 app，再成对还原旧 unit 和 drop-in，执行 daemon-reload，确认 pickup.py tick 仍只执行一次。保留原 timer 和 `checkpoints.sqlite3`。不要恢复旧库覆盖新认领。Skill 回退先撤正文新调用说明，再按原 ID 与最新修订还原引用和脚本，保留其他岗位和附件改动。
 
 ### cloud-work 接续复查发布（2026-12-20 北京时间）
 

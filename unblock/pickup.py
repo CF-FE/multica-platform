@@ -20,11 +20,11 @@ from .wakeup_gate import gate
 from .__main__ import scope_key
 
 try:
-    from multica_backend.issue_checklist import parse, evaluate, START, END
+    from multica_backend.issue_checklist import parse, evaluate, START, END, visible_lines
 except ModuleNotFoundError as exc:
     if exc.name != "multica_backend":
         raise
-    from mcp.multica_backend.issue_checklist import parse, evaluate, START, END
+    from mcp.multica_backend.issue_checklist import parse, evaluate, START, END, visible_lines
 
 GRACE = timedelta(minutes=3)
 CATEGORIES = {"in_progress", "in_review", "todo"}
@@ -127,7 +127,7 @@ def _rules(get, card):
     rules = get("/api/issues/" + card["id"] + "/wakeups")
     require(isinstance(rules, list) and all(
         w["issue_id"] == card["id"] and w["workspace_id"] == card["workspace_id"]
-        and type(w["enabled"]) is bool for w in rules))
+        and type(w.get("enabled")) is bool for w in rules))
     return rules
 
 
@@ -259,7 +259,7 @@ def inspect(get, card, lead, user, since, now, next_since=None, failure_since=No
     require(len({r["id"] for r in runs}) == len(runs))
     desc = card.get("description") or ""
     rows = None
-    if START in desc or END in desc:
+    if any(line in (START, END) for _, line in visible_lines(desc.splitlines())):
         _, owner, review, items = parse(desc)
         rows = evaluate(owner, review, items)["items"]
     elif continuation.waiting(card, comments):
@@ -291,7 +291,22 @@ def inspect(get, card, lead, user, since, now, next_since=None, failure_since=No
     return "candidate", signal
 
 
-def outstanding_wakeup(rule):
+def outstanding_wakeup(rule, signal=None, lead=None):
+    # An unused reaction-only subscription for another role cannot receive
+    # a failed assignment. Keep ambiguous, linked and in-flight rules.
+    events = rule.get("event_types")
+    if (rule.get("enabled") is True and signal and signal["kind"] == "execution_unconfirmed"
+            and signal["source_id"] is None
+            and rule.get("kind") == "event" and isinstance(events, list) and events
+            and all(event in ("reaction.added", "reaction.removed") for event in events)
+            and rule.get("mode") == "once" and rule.get("on_timeout", "end") == "end"
+            and _uuid(rule.get("agent_id")) and rule["agent_id"] != lead and not rule.get("restricted")
+            and type(rule.get("fire_count")) is int and rule["fire_count"] == 0
+            and all(rule.get(k) is None for k in (
+                "parent_comment_id", "source_task_id", "filter_task_id", "filter_agent_id", "filter_actor_id",
+                "system_rule", "condition", "next_fire_at", "last_task_id", "last_task_status", "last_error",
+                "disabled_at", "timed_out_at", "paused_reason"))):
+        return False
     if rule["enabled"] or rule.get("last_task_status") in ACTIVE:
         return True
     # On registration against an already terminal Run, Multica consumes a
@@ -337,7 +352,9 @@ class Pickup(NativeSource):
             getattr(self, "failure_since", None))
         require(status == "candidate" and found == self.signal, "pickup_changed")
         rules = self._wakeup_rows()
-        require(not any(outstanding_wakeup(rule) for rule in rules), "wakeup_exists")
+        # Preview has no appointment. NativeSource._require_ready checks these
+        # unfiltered rules against the live coordinator before claim and POST.
+        require(not any(outstanding_wakeup(rule, found, self.lead) for rule in rules), "wakeup_exists")
         previous = [rule["last_task_id"] for rule in rules
                     if rule["parent_comment_id"] == self._thread and rule.get("last_task_id")
                     and _CLOUD_MARKER.fullmatch(rule["instruction"].partition("\n")[0])]

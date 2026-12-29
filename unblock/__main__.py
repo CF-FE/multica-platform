@@ -34,8 +34,14 @@ def _canonical_uuid(value):
 
 
 def registrations(path, *, require_workspace_coordinators=False, require_live_appointments=False):
+    _, cases = parse_catalog(Path(path).read_bytes(), require_workspace_coordinators=require_workspace_coordinators,
+                             require_live_appointments=require_live_appointments)
+    return cases
+
+
+def parse_catalog(raw, *, require_workspace_coordinators=False, require_live_appointments=False):
     """Resolve the workspace's coordinator before selecting individual cases."""
-    catalog = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_catalog_object)
+    catalog = json.loads(raw.decode("utf-8"), object_pairs_hook=_catalog_object)
     if not isinstance(catalog, dict) or not isinstance(catalog.get("projects"), list):
         raise ValueError("expected a projects array")
     has_registry = "workspace_coordinators" in catalog
@@ -96,7 +102,7 @@ def registrations(path, *, require_workspace_coordinators=False, require_live_ap
                 raise ValueError("duplicate case registration")
             seen.add(identity)
             result.append(reg)
-    return result
+    return catalog, result
 
 
 def inspect_case(reg, source, now):

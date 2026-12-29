@@ -29,7 +29,7 @@
         "workspace-prompts/dsh-reviewer-fanren.txt": "6dbf74fc187c0ed8721ba68291d018241c6ef721de13cc4848429ebf184bd7d4",
         "workspace-prompts/mac-reviewer.txt": "5f2666e9e726795a142a9f72c62b4554ba5485115e940c8ce76683ee3c421a4c",
         "workspace-prompts/quality-routing.txt": "1e4ba3c0a7c86ecf498d9f018ef71615452c80dc5dea0010e6bb5f8d68b76e00",
-        "workspace-prompts/review-workflows.json": "798448d5277cf958ad52ff5d598333164c1e52a4a84fd5cc98992b85f6392e74"
+        "workspace-prompts/review-workflows.json": "05db97bba38d9879224051d6ce116b48c96c780b1c621960fe7f53d04b709e80"
       }
     }
   },

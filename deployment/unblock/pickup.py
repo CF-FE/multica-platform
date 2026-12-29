@@ -23,13 +23,12 @@ def main():
             args.preview_failure_since)) and args.mode != "preview":
         parser.error("cutoff overrides require preview")
     sys.path.insert(0, str(ROOT / "app"))
-    from unblock.__main__ import registrations
+    from unblock.__main__ import parse_catalog
     from unblock.pickup import sweep
 
     settings = SETTINGS.read_bytes()
     catalog = CATALOG.read_bytes()
-    cases = registrations(CATALOG, require_live_appointments=True)
-    directory = json.loads(catalog)
+    directory, cases = parse_catalog(catalog, require_live_appointments=True)
     # The workspace keeps its connection even if every legacy case is retired.
     bindings = [dict(p["defaults"], appointment_ssh_config=directory["appointment_ssh_config"])
                 for p in directory["projects"]]

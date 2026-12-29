@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from unblock.appointment import AppointmentUnavailable, bind_appointment, read_appointment
-from unblock.__main__ import main, registrations
+from unblock.__main__ import main, parse_catalog, registrations
 
 
 WORKSPACE = "00000000-0000-4000-8000-000000000001"
@@ -19,6 +19,15 @@ RECORD = {"instance_id": "tencent", "workspace_id": WORKSPACE, "coordinator_id":
 
 
 class AppointmentTest(unittest.TestCase):
+    def test_pickup_catalog_retains_empty_project_and_rejects_duplicate_fields(self):
+        project = {"defaults": {"instance_id": "tencent", "workspace_id": WORKSPACE, "project_id": AGENT},
+                   "cases": []}
+        catalog = {"projects": [project], "appointment_ssh_config": SOURCE}
+        self.assertEqual(parse_catalog(json.dumps(catalog).encode(), require_live_appointments=True),
+                         (catalog, []))
+        with self.assertRaisesRegex(ValueError, "duplicate catalog"):
+            parse_catalog(b'{"projects": [], "projects": []}')
+
     def test_only_the_expected_authenticated_reply_can_supply_a_new_role(self):
         with patch("unblock.appointment.subprocess.run") as ssh:
             ssh.return_value.stdout = json.dumps(RECORD).encode()
