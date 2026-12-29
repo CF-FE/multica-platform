@@ -3,6 +3,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -14,7 +15,7 @@ from . import continuation
 from .ledger import NotificationNotSent, reconcile, reconcile_existing
 from .native import (NativeSource, NativeSourceError, NativeHTTP, NativeHTTPError, _id, _time,
                      _INCOMPLETE_COMMENTS, _MARKER)
-from .pickup_signals import ACTIVE, TERMINAL, _mentions, find_signal
+from .pickup_signals import ACTIVE, TERMINAL, _mentions, _uuid, _written_by_run, find_signal
 from .wakeup_gate import gate
 from .__main__ import scope_key
 
@@ -58,14 +59,11 @@ def open_card(card):
     return (card["blocked_count"] == len(blockers) and all(r["via"] == "stage" for r in blockers))
 
 
-def receipt(card, lead, user, runs, comments, since, now):
+def receipt(card, lead, user, runs, comments, since, now, rows):
     """A checklist can identify unfinished work. It cannot authorize that work."""
-    desc = card.get("description") or ""
     ready = []
-    if START in desc or END in desc:
-        _, owner, review, items = parse(desc)
-        view = evaluate(owner, review, items)
-        ready = [i for i in view["items"] if i["status"] in {"待接", "待办", "在办"}
+    if rows is not None:
+        ready = [i for i in rows if i["status"] in {"待接", "待办", "在办"}
                  and not i["unmet_dependencies"]]
         if not ready:
             return None
@@ -166,6 +164,57 @@ def _comment_history(get, base, issue):
     raise NativeSourceError("incomplete_comment_history")
 
 
+def _parent_received(get, card, failed, now):
+    """Require the exact failed Run and its current direct parent's own receipt."""
+    parent_id = _id(card["parent_issue_id"], "parent")
+    path = "/api/issues/" + parent_id
+    parent = get(path)
+    if (parent_id == card["id"] or parent.get("id") != parent_id
+            or parent.get("workspace_id") != card["workspace_id"]
+            or parent.get("project_id") != card["project_id"]
+            or parent.get("restricted") or parent.get("archived_at") or parent.get("deleted_at")
+            or parent.get("assignee_type") != "agent" or not parent.get("assignee_id")
+            or parent["assignee_id"] == failed["agent_id"]):
+        return False
+    owner = _id(parent["assignee_id"], "parent_assignee")
+    runs = get(path + "/task-runs?scope=issue&view=timeline", ("X-Active-Runs-Truncated",))
+    require(isinstance(runs, list) and len({_id(r["id"], "parent_run") for r in runs}) == len(runs))
+    eligible_runs = {}
+    for run in runs:
+        if (run.get("agent_id") != owner or run.get("status") != "completed" or run.get("restricted")
+                or run.get("workspace_id") != card["workspace_id"] or run.get("issue_id") != parent_id
+                or run.get("project_id", card["project_id"]) != card["project_id"]):
+            continue
+        attribution = run.get("attribution") or {}
+        evidence = attribution.get("evidence") or {}
+        if attribution.get("precise") is not True:
+            continue
+        delegated = (evidence.get("kind") == "delegated_failure" and evidence.get("ref_id") == failed["id"]
+                     and attribution.get("delegated_from_task_id") == failed["id"] and _uuid(run.get("trigger_comment_id")))
+        batch = (run.get("wakeup_system_rule") == "child_done" and _uuid(run.get("wakeup_id"))
+                 and evidence.get("kind") == "issue_wakeup" and evidence.get("ref_id") == run["wakeup_id"])
+        if not (delegated or batch) or not run.get("started_at"):
+            continue
+        if _time(run["started_at"]) < _time(failed["completed_at"]):
+            continue
+        eligible_runs[run["id"]] = run
+    if not eligible_runs:
+        return False
+    # child_done identifies a rule, not one of its children. Require an exact
+    # same-action receipt from the parent's current assignee, never a mention.
+    receipt = f"已接回失败子项 {card['id']} {failed['id']} 已核实并由我处理"
+    comments = _comment_history(get, path, parent_id)
+    replies = [c for c in comments if c.get("author_id") == owner and c.get("author_type") == "agent"
+               and _time(c["created_at"]) >= _time(failed["completed_at"])]
+    if not replies:
+        return False
+    latest = max(replies, key=lambda c: (_time(c["created_at"]), c["id"]))
+    if not _written_by_run(latest, eligible_runs.get(latest.get("source_task_id")), now):
+        return False
+    body = latest["content"].strip()
+    return body == receipt or (body.split(maxsplit=1) == ["/note", receipt])
+
+
 def inspect(get, card, lead, user, since, now, next_since=None, failure_since=None):
     issue = _id(card["id"], "issue")
     base = "/api/issues/" + issue
@@ -181,10 +230,13 @@ def inspect(get, card, lead, user, since, now, next_since=None, failure_since=No
         return "busy", None
     comments = _comment_history(get, base, issue)
     require(len({r["id"] for r in runs}) == len(runs))
-    signal = receipt(card, lead, user, runs, comments, since, now)
-    if not signal and (next_since or failure_since) and START in (card.get("description") or ""):
-        _, owner, review, items = parse(card["description"])
+    desc = card.get("description") or ""
+    rows = None
+    if START in desc or END in desc:
+        _, owner, review, items = parse(desc)
         rows = evaluate(owner, review, items)["items"]
+    signal = receipt(card, lead, user, runs, comments, since, now, rows)
+    if not signal and (next_since or failure_since) and rows is not None:
         if next_since:
             signal = continuation.candidate(card, lead, user, runs, comments, rows, next_since, now)
         elif failure_since:
@@ -198,6 +250,15 @@ def inspect(get, card, lead, user, since, now, next_since=None, failure_since=No
         return "quiet", None
     if now - _time(signal["at"]) < GRACE:
         return "grace", None
+    if signal["kind"] == "execution_unconfirmed" and card.get("parent_issue_id"):
+        failed = next(r for r in runs if r["id"] == signal["source_run_id"])
+        if failed["status"] == "failed":
+            try:
+                if _parent_received(get, card, failed, now):
+                    return "parent_received", failed["id"]
+            except (NativeHTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                # Optional evidence can only remove a nudge. Child checks remain mandatory.
+                logging.warning("pickup parent evidence unavailable issue=%s error=%s", issue, type(exc).__name__)
     return "candidate", signal
 
 
@@ -604,6 +665,11 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                 if state in {"grace", "busy"}:
                     report[state] += 1
                     continue
+                if state == "parent_received":
+                    report.setdefault("parent_received", []).append(dict(issue=issue, source_run=signal))
+                    # Parent edits/withdrawals do not bump the child's revision.
+                    fingerprint += "|" + (now + GRACE).isoformat()
+                    signal = None
                 if state == "covered":
                     report.setdefault("covered", []).append(dict(issue=issue, revisit=signal.isoformat()))
                     fingerprint += "|" + signal.isoformat()

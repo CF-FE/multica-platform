@@ -12,7 +12,7 @@ Environment=HOME=/var/lib/multica-unblock
 StateDirectory=multica-unblock
 StateDirectoryMode=0700
 LoadCredential=operator-pat:/etc/multica-unblock/operator-pat
-ExecStart=/usr/bin/python3 -IB /opt/multica-unblock/run.py apply
+ExecStart=/usr/bin/python3 -IB /opt/multica-unblock/pickup-current/pickup.py tick
 NoNewPrivileges=yes
 PrivateDevices=yes
 PrivateTmp=yes

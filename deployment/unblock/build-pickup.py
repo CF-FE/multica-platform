@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES = {
     "pickup.py": "deployment/unblock/pickup.py",
     "gate-apply.py": "deployment/unblock/gate-apply.py",
-    "20-workspace-pickup.conf": "deployment/unblock/20-workspace-pickup.conf",
+    "multica-unblock.service": "deployment/unblock/multica-unblock.service",
     **{"app/unblock/" + name + ".py": "unblock/" + name + ".py"
        for name in ("__init__", "__main__", "appointment", "model", "ledger", "native",
                     "pickup", "pickup_signals", "continuation", "wakeup_gate")},

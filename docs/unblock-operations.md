@@ -54,7 +54,7 @@ python3 -m unblock recover --config cases.json --issue "$ISSUE_ID" --checkpoint 
 
 ## 腾讯协调端与 G8 原卡交接
 
-腾讯 VPS 的 [systemd 定时器](../deployment/unblock/multica-unblock.timer) 在上一轮结束约一分钟后检查登记项和已启用的工作区。原生 API 走回环，各协调员所属的 Daemon 领取 Multica Run。Windows 原启动脚本保留只读操作。
+腾讯 VPS 的 [systemd 定时器](../deployment/unblock/multica-unblock.timer) 在上一轮结束约一分钟后只检查已启用的工作区。旧逐卡命令仅供获准的单独核查或原号恢复。原生 API 走回环，各协调员所属的 Daemon 领取 Multica Run。Windows 原启动脚本保留只读操作。
 
 腾讯写入口使用 `cases.json` 顶层的 `"appointment_ssh_config": "/etc/multica-unblock/appointment-ssh.conf"`。任命只在 jp-vps 的云网关办理。腾讯端的[受限 SSH 入口](../deployment/unblock/appointment-ssh.md)须对准当前网关的运行凭据。同一工作区的卡共用最近一次核实的任命，缓存位于原 SQLite 账本的 `unblock_appointment_cache` 表。没有启用卡或已缓存且原卡线索未变的空扫不会连接 jp-vps。首次缺缓存，或原生摘要、受信交接出现较新的不同协调员时，按工作区刷新。线索本身不能指定提醒对象。
 
@@ -85,7 +85,7 @@ python3 -m unblock verify-copy --source-root "$SOURCE_ROOT" --source-relative "$
 
 云端 Dot 与本机复查共用原账本认领。部署顺序、跨端停写、检查未知预约与回退见[原生唤醒接入](native-wakeup-cloud.md)。不得在云端仍有写权时单独降级本机复查服务。
 
-2026-12-12 起，cloud-work 在原 multica-unblock.timer 每轮结束后调用 [pickup.py](../deployment/unblock/pickup.py)。这与逐卡登记的旧检查点共用一个 systemd 服务、原生身份及 SQLite 通知认领。旧登记卡（含已停提醒的登记）整卡让路。工作区规则只提醒现任协调员查原件，任何业务动作仍须核当前授权、实际承接与原卡约定。没有后台模型巡聊、循环重跑失败业务或业务许可继承。
+cloud-work 的原 multica-unblock.timer 只执行一次 [pickup.py tick](../deployment/unblock/pickup.py)，沿用原生身份、项目连接及 SQLite 通知认领。CLOU-55、56 切换前已逐号核为 done 且 notifications_enabled=false。保留 cases.json，旧登记卡整卡排除。重开不会自动恢复旧提醒，也不会转由工作区巡查接管。需要恢复时先核授权、现任协调员、原卡及原号，再明确由哪一个入口接管。仅修改登记开关不会恢复旧计时执行。工作区规则只提醒现任协调员查原件，任何业务动作仍须核当前授权、实际承接与原卡约定。没有后台模型巡聊、循环重跑失败业务或业务许可继承。
 
 ### 项目如何继承
 
@@ -127,6 +127,8 @@ python3 -m unblock verify-copy --source-root "$SOURCE_ROOT" --source-relative "$
 
 负责人优先用原生一次性终态唤醒。现有计时器的 `failure_since` 只查启用后创建的直接实派 Run。复用原回件路径优先级和原卡保护。限可见、无阻塞、未分阶段的在办卡，清单有前置已齐的待办、待接或在办项，原生实派和当前非项目负责人岗位相符。失败或超时可无评论。completed 还须有同 Run 同终态时刻的原始顶层工作区失败回件，明确未执行。成功、取消、来源不清、停令、受管保护、已有接手或在途均让路。不能从普通文本判断是否获准。
 
+仅对已过宽限的 failed 子项追加一次直接父卡核对。限同项目、当前父卡受派人的精确 delegated_failure 同号归因或原生 child_done 规则归因。只有实际接回且尚无后续 Run 时，父级可在原办理回执中用唯一正文 `已接回失败子项 <子卡UUID> <失败Run UUID> 已核实并由我处理`，允许前置 `/note`。不另发通知，不为消除提醒而声称接手。回执须是该受派人最新的未改动原帖，由本次已启动并完成的父 Run 写出。每三分钟重核，撤回后恢复原检查。单有规则、队列、完成状态、拒收、其他分支或父证据不可读均不据此免催。根卡、超时和完成却未执行的报告保留原路径，业务核收和执行授权另核。
+
 宽限三分钟。通知沿原 `continuation:` 认领和 `wakeup_gate`，按实际 Run 防重，写前重核。仅提醒现任协调员核实。无评论时沿 Issue 级入口，不伪造回件。丢回执只查原号。未反映在目录活动时间或修订的无评论终态、没有清单、复杂报告和普通评论委派不保证分钟级覆盖。依靠原生终态回程和日巡补查。
 
 2026-12-20 14:13:22（北京）在 cloud-work 启用 `pickup-03adc8a341d3654f`，清单 SHA-256 为 `03adc8a341d3654f675c0f1776141a5051495f2af988ce0ec732d62d712c1266`。原身份 `pickup.py preview --preview-failure-since 2026-12-20T03:55:11Z` 核三项目、20 张活动卡，未出现新提醒或读取异常。原有一条主责任命人工核查保留。真实时间线与回件截到故障时，重建当时受派人并以当前清单回放，45 秒仍在宽限，假设 241 秒无人接回才命中。现场已有人接手不提示。未人为制造线上故障。
@@ -146,11 +148,11 @@ PYTHONPATH=mcp "$py" -B -m unittest discover -s tests -p 'test_*continuation*.py
 "$py" -IB deployment/unblock/build-pickup.py "$NEW_DIRECTORY"
 ```
 
-- 在腾讯 `/opt/multica-unblock/rollouts/pickup-<摘要前16位>` 解包，核 SHA256SUMS 及其完整摘要。系统管理目录由 root 持有。链接 `/opt/multica-unblock/pickup-current` 指向已核发行。沿原 systemd 服务加载 [20-workspace-pickup.conf](../deployment/unblock/20-workspace-pickup.conf)，daemon-reload 后核原定时器，不启动第二个计时器。
+- 在腾讯 `/opt/multica-unblock/rollouts/pickup-<摘要前16位>` 解包，核 SHA256SUMS 及其完整摘要。系统管理目录由 root 持有。链接 `/opt/multica-unblock/pickup-current` 指向已核发行。首切前确认无启用的逐卡通知、无未决认领，核对旧登记状态。原服务空闲时备份原 unit、20-workspace-pickup.conf 和发行指向。安装包内 [multica-unblock.service](../deployment/unblock/multica-unblock.service)，移出旧的 20-workspace-pickup.conf，再 daemon-reload。核实 ExecStart 只有 pickup.py tick、ExecStartPost 为空、原定时器仍为 OnUnitInactiveSec=1min，观察一次自然巡查。
 - 原服务从 `/etc/multica-unblock/cases.json` 提取唯一操作者连接。原子更新 `/etc/multica-unblock/pickup.json`，保留 root:multica-unblock 0640、instance_id、workspace_id、since 和 mode。用同一服务身份与凭据执行候选 `pickup.py preview --preview-ownership-since <带时区时间>`，只读核范围和异常。核无未决认领后，按实际启用时点写入 `ownership_since`。原回件水位 since 不变。移除新增键可单独停新，当前发行仍对账。切回旧发行前先核完未决，两端共享防重规则保持不变。
-- 查看 `journalctl -u multica-unblock.service` 的 projects、open、grace、busy、inspected、checks 和 unknown。discovery_reads 是发现阶段本机 API 读取次数，不含写前复核、原号对账或模型调用。未启用旧登记的日志与新检查结果各一行。核实原生 wakeup ID、父评论、唯一启动 Run 和具名回件后才确认恢复。无新事实时保留每日兜底。
+- 查看 `journalctl -u multica-unblock.service` 的 projects、open、grace、busy、inspected、checks 和 unknown。discovery_reads 是发现阶段本机 API 读取次数，不含写前复核、原号对账或模型调用。每轮只有一份工作区巡查结果。核实原生 wakeup ID、父评论、唯一启动 Run 和具名回件后才确认恢复。无新事实时保留每日兜底。
 - 有主接续可先用候选 `pickup.py preview --preview-continuation-since <带时区时间>` 只读核对。启用或移除 `continuation_since` 均须原子保留其余配置。单独停新后保持新版运行，按原号对账 `continuation:` 未决记录。确认 `receipt_json` 未决和跨端未决都清零再撤新版，保留账本。仅看到 gate 完成不能证明 Run 已启动。
-- 停新将 mode 改为 drain，读回本轮退出及正在交接的原号。原服务继续核未决回执。停发不撤已投递的唤醒，也不停止旧登记。已确认排空后切回上个发行。首次发布需停用时只撤本次 drop-in 并 daemon-reload，保留原 timer 和 `checkpoints.sqlite3`。不要恢复旧库覆盖新认领。Skill 回退先撤正文新调用说明，再按原 ID 与最新修订还原引用和脚本，保留其他岗位和附件改动。
+- 停新将 mode 改为 drain，读回本轮退出及正在交接的原号。原服务继续核未决回执。停发不撤已投递的唤醒。排空后在原服务空闲时切回上个发行。若要恢复双入口部署，先核旧登记仍停用，成对还原旧 unit 和 drop-in，再 daemon-reload，确认 pickup.py tick 仍只执行一次。保留原 timer 和 `checkpoints.sqlite3`。不要恢复旧库覆盖新认领。Skill 回退先撤正文新调用说明，再按原 ID 与最新修订还原引用和脚本，保留其他岗位和附件改动。
 
 ### cloud-work 接续复查发布（2026-12-20 北京时间）
 

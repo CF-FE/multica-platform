@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 from test_unblock_native import COORDINATOR, ISSUE, PROJECT, RULE, RUN, SUPPLIER, THREAD, USER, WS
+from unblock import pickup
 from unblock.pickup import NativeSourceError, _comment_history, sweep
 from unblock.wakeup_gate import gate
 
@@ -222,6 +223,120 @@ class PickupTransportTest(unittest.TestCase):
                               attribution=dict(precise=True, evidence=dict(kind="issue_assignment", ref_id=ISSUE)),
                               created_at=start, started_at=start, completed_at=self.source["created_at"],
                               result=None))
+
+    def test_retired_registration_stays_excluded_when_reopened(self):
+        self.registered[0]["issue_id"] = ISSUE
+        self.assertFalse(self.registered[0]["notifications_enabled"])
+        self.assertEqual(self.tick(connections=self.registered)["open"], 0)
+        self.assertFalse(self.posts)
+        self.assertFalse(self.claims())
+
+    def test_service_invokes_only_the_workspace_tick(self):
+        deployment = Path(__file__).resolve().parents[1] / "deployment" / "unblock"
+        unit = (deployment / "multica-unblock.service").read_text()
+        self.assertEqual([line for line in unit.splitlines() if line.startswith("ExecStart")], [
+            "ExecStart=/usr/bin/python3 -IB /opt/multica-unblock/pickup-current/pickup.py tick"])
+        self.assertFalse((deployment / "20-workspace-pickup.conf").exists())
+        self.assertIn("OnUnitInactiveSec=1min", (deployment / "multica-unblock.timer").read_text())
+
+    def test_one_checklist_per_inspection_and_fresh_before_claim_and_post(self):
+        self.stage_return()
+        with patch.object(pickup, "parse", wraps=pickup.parse) as parse, \
+             patch.object(pickup, "evaluate", wraps=pickup.evaluate) as evaluate:
+            self.tick(applying=False)
+            self.assertEqual((parse.call_count, evaluate.call_count), (1, 1))
+            self.tick()
+            self.assertEqual((parse.call_count, evaluate.call_count), (4, 4))
+        self.assertEqual(len(self.posts), 1)
+
+    def parent_recovery(self):
+        self.failed_assignment()
+        self.issue["parent_issue_id"] = PREVIOUS_CASE
+        self.comments.clear()
+        self.runs[0].update(status="failed")
+        parent = dict(self.issue, id=PREVIOUS_CASE, assignee_id=LEAD, parent_issue_id=None)
+        at = (self.now - timedelta(minutes=2)).isoformat()
+        notice = dict(id=THREAD, issue_id=PREVIOUS_CASE, parent_id=None, type="progress_update",
+                      author_type="system", source_task_id=RUN, created_at=at)
+        reply = dict(id=RETURN, issue_id=PREVIOUS_CASE, parent_id=THREAD, type="comment", revision=1,
+                     author_type="agent", author_id=LEAD, source_task_id=OTHER_RULE,
+                     created_at=at, content=f"已接回失败子项 {ISSUE} {RUN} 已核实并由我处理")
+        task = dict(id=OTHER_RULE, issue_id=PREVIOUS_CASE, agent_id=LEAD, workspace_id=WS,
+                    trigger_comment_id=THREAD, created_at=at, started_at=at, completed_at=at,
+                    status="completed", attribution=dict(precise=True, delegated_from_task_id=RUN,
+                    evidence=dict(kind="delegated_failure", ref_id=RUN)))
+        self.extra_issues[PREVIOUS_CASE] = (parent, [notice, reply], [task], [])
+        return parent, notice, reply, task
+
+    def test_same_failure_native_parent_receipt_only(self):
+        parent, notice, reply, task = self.parent_recovery()
+        for row, change in [
+            (self.issue, dict(parent_issue_id=None)), (self.runs[0], dict(status="timed_out")),
+            (parent, dict(project_id=RULE)), (parent, dict(assignee_id=None)),
+            (task, dict(status="running")), (task, dict(status="failed")),
+            (task["attribution"], dict(precise=False)), (task["attribution"]["evidence"], dict(ref_id=RULE)),
+            (reply, dict(content=f"未接手 {ISSUE} {RUN}，无法处理，请转交")),
+            (reply, dict(content=reply["content"] + "，请转交")),
+            (reply, dict(content=reply["content"].replace(ISSUE, RULE))),
+            (reply, dict(content=reply["content"].replace(RUN, RULE))),
+            (reply, dict(source_task_id=RULE)), (reply, dict(author_id=USER)),
+            (reply, dict(revision=2)), (reply, dict(deleted_at=self.cutover)),
+        ]:
+            with self.subTest(change=change), patch.dict(row, change):
+                self.assertEqual(self.tick(applying=False)["checks"][0]["source_run"], RUN)
+        self.assertEqual(self.tick()["parent_received"], [dict(issue=ISSUE, source_run=RUN)])
+        self.assertFalse(self.claims())
+        self.assertFalse(self.posts)
+
+    def test_hidden_recovery_requires_same_run_reference(self):
+        parent, notice, reply, task = self.parent_recovery()
+        self.extra_issues[PREVIOUS_CASE][1].remove(notice)
+        reply.update(parent_id=None, content="已核对 " + RULE)
+        self.assertTrue(self.tick(applying=False)["checks"])
+        reply.update(content=f"/note\n已接回失败子项 {ISSUE} {RUN} 已核实并由我处理")
+        self.assertTrue(self.tick()["parent_received"])
+        self.assertFalse(self.posts)
+
+    def test_child_done_without_system_post_requires_exact_parent_receipt(self):
+        parent, notice, reply, task = self.parent_recovery()
+        self.extra_issues[PREVIOUS_CASE][1].remove(notice)
+        reply["parent_id"] = None
+        task.update(wakeup_system_rule="child_done", wakeup_id=RULE, trigger_comment_id=None,
+                    attribution=dict(precise=True, evidence=dict(kind="issue_wakeup", ref_id=RULE)))
+        for row, change in [(task, dict(wakeup_system_rule="blockers_done")),
+                            (task, dict(wakeup_id=THREAD)), (task, dict(status="running")),
+                            (reply, dict(content="待确认")), (reply, dict(content=reply["content"] + " 未接手"))]:
+            with self.subTest(change=change), patch.dict(row, change):
+                self.assertTrue(self.tick(applying=False)["checks"])
+        self.assertTrue(self.tick()["parent_received"])
+        self.assertFalse(self.posts)
+        reply["deleted_at"] = self.now.isoformat()
+        self.assertEqual(self.tick(181)["checks"][0]["source_run"], RUN)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_parent_unavailable_or_sibling_busy_keeps_original_path(self):
+        parent, notice, reply, task = self.parent_recovery()
+        self.cut_comments.add(PREVIOUS_CASE)
+        with self.assertLogs(level="WARNING"):
+            self.assertTrue(self.tick(applying=False)["checks"])
+        self.cut_comments.clear()
+        sibling = dict(self.issue, id=ATTACHMENT)
+        self.extra_issues[ATTACHMENT] = (sibling, [], [dict(self.runs[0], id=RULE, issue_id=ATTACHMENT,
+                                                         status="running")], [])
+        reply.update(content="无法处理，请转交")
+        self.assertEqual(self.tick()["checks"][0]["source_run"], RUN)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_parent_reply_between_discovery_and_claim_stops_nudge(self):
+        parent, notice, reply, task = self.parent_recovery()
+        content = reply.pop("content")
+        def receive(*args):
+            reply["content"] = content
+            return self.appointment
+        self.appointment_read.side_effect = receive
+        self.assertEqual(self.tick()["checks"][0]["status"], "deferred")
+        self.assertFalse(self.claims())
+        self.assertFalse(self.posts)
 
     def test_terminal_assignment_failure_only_asks_coordinator_once(self):
         self.failed_assignment()
