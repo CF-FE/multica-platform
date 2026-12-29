@@ -131,6 +131,15 @@ class TestPickupSignals(unittest.TestCase):
                     self.runs[idx].update(link)
                     self.assertEqual(inspect(get, self.card, LEAD, MEMBER, START,
                                              START + timedelta(seconds=250))[0], "quiet")
+                    # The native input may be a reply below the waiting post.
+                    self.posts[3]["id"] = DIRECT
+                    self.posts.append(post(SECOND_ROOT, DIRECT, MEMBER, None, 41 if idx else when,
+                                           "补充上条的依据", author_type="member"))
+                    self.assertEqual(inspect(get, self.card, LEAD, MEMBER, START,
+                                             START + timedelta(seconds=250))[0], "quiet")
+                    self.posts[-1]["parent_id"] = None
+                    self.assertEqual(inspect(get, self.card, LEAD, MEMBER, START,
+                                             START + timedelta(seconds=250))[0], "candidate")
 
     def test_attached_return_stable_across_scan_time(self):
         signal = self.signal()

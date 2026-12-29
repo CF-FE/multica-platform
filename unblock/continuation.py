@@ -93,7 +93,11 @@ def separate_waits(signal, comments, waits, runs):
             links = _links(run)
             if links is None:
                 return False
-            inputs.update(links)
+            for ref in links - branch:
+                ancestors = chain(posts.get(ref))
+                if not ancestors:
+                    return False
+                inputs.update(ancestors)
     for wait in waits:
         other = chain(wait)
         if (not other or (branch | inputs) & other or _time(wait["created_at"]) >= _time(receipt["created_at"])
