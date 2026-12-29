@@ -66,6 +66,8 @@ class AuditThreadTests(unittest.TestCase):
         root = row(ROOT, None)
         cases = [
             ((200, [root], {"X-Comments-Truncated": "true"}), NativeHTTPError),
+            ((200, [root], {"X-Comments-Context-Incomplete": "true"}), NativeHTTPError),
+            ([root, {**row(REPLY, ROOT), "thread_folded": True}], NativeOperationError),
             ((200, [root], {"X-Multica-Next-Before": NOW}), NativeOperationError),
             ((200, [root, row(REPLY, ROOT), row(ACCEPTED, ROOT)],
               {"X-Multica-Next-Before": NOW, "X-Multica-Next-Before-Id": ACCEPTED}), NativeOperationError),

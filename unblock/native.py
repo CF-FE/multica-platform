@@ -45,7 +45,7 @@ _IN_FLIGHT = {"queued", "deferred", "dispatched", "running", "waiting_local_dire
 _OPEN_ISSUE_CATEGORIES = ("backlog", "todo", "in_progress", "in_review", "blocked")
 _TERMINAL_ISSUE_CATEGORIES = ("done", "cancelled", "paused")
 _INCOMPLETE_COMMENTS = (
-    "X-Comments-Truncated", "X-Multica-Next-Before", "X-Multica-Next-Before-Id",
+    "X-Comments-Truncated", "X-Comments-Context-Incomplete", "X-Multica-Next-Before", "X-Multica-Next-Before-Id",
 )
 
 
@@ -228,11 +228,11 @@ class NativeSource:
             raise NativeSourceError("cli_read_failed")
         return result.stdout
 
-    def _request(self, method, path, *, body=None, incomplete_headers=()):
+    def _request(self, method, path, *, body=None, incomplete_headers=(), response_headers=None):
         try:
             return self._http.request(
                 method, path, workspace_id=None if path == "/api/me" else self._workspace,
-                body=body, incomplete_headers=incomplete_headers,
+                body=body, incomplete_headers=incomplete_headers, response_headers=response_headers,
             )
         except NativeHTTPError as exc:
             raise NativeSourceError(f"multica:{exc.code}") from None
@@ -290,7 +290,7 @@ class NativeSource:
             row_id = _id(row.get("id"), "comment_id")
             if row_id in by_id or "parent_id" not in row:
                 raise NativeSourceError("ambiguous_thread")
-            if (row.get("content_truncated", False) is not False or row.get("folded_count", 0) != 0):
+            if (row.get("thread_folded") or row.get("content_truncated", False) is not False or row.get("folded_count", 0) != 0):
                 raise NativeSourceError("incomplete_thread")
             by_id[row_id] = row
         root = by_id.get(self._thread)

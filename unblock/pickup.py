@@ -131,6 +131,41 @@ def _rules(get, card):
     return rules
 
 
+def _comment_history(get, base, issue):
+    # The default HTTP list is unfolded but paged. Pages can repeat ancestors.
+    history, seen, previous = {}, set(), None
+    query = {"limit": 200}
+    for _ in range(40):
+        headers = dict.fromkeys(_INCOMPLETE_COMMENTS)
+        page = get(base + "/comments?" + urlencode(query), response_headers=headers)
+        require(isinstance(page, list))
+        ids = set()
+        for row in page:
+            require(isinstance(row, dict) and row.get("issue_id") == issue and not row.get("restricted")
+                    and "parent_id" in row and not row.get("thread_folded")
+                    and not row.get("folded_count") and not row.get("content_truncated"))
+            key = _id(row.get("id"), "comment")
+            require(key not in ids and (key not in history or history[key] == row))
+            ids.add(key)
+            history[key] = row
+        before = headers["X-Multica-Next-Before"]
+        key = headers["X-Multica-Next-Before-Id"]
+        if before is None and key is None:
+            require(not any(v is not None for v in headers.values()) and (not seen or page))
+            require(all(r["parent_id"] is None or _id(r["parent_id"], "parent") in history
+                        for r in history.values()))
+            return list(history.values())
+        instant = _time(before)
+        require(_id(key, "cursor") in ids and key not in seen)
+        created = history[key].get("created_at")
+        require(_time(created) == (instant if "." in created else instant.replace(microsecond=0)))
+        require(previous is None or (instant, key) < previous)
+        previous = (instant, key)
+        seen.add(key)
+        query.update(before=before, before_id=key)
+    raise NativeSourceError("incomplete_comment_history")
+
+
 def inspect(get, card, lead, user, since, now, next_since=None, failure_since=None):
     issue = _id(card["id"], "issue")
     base = "/api/issues/" + issue
@@ -144,11 +179,8 @@ def inspect(get, card, lead, user, since, now, next_since=None, failure_since=No
         _id(r["agent_id"], "agent")
     if any(r["status"] in ACTIVE for r in runs):
         return "busy", None
-    comments = get(base + "/comments", _INCOMPLETE_COMMENTS)
-    require(isinstance(comments, list) and all(c["issue_id"] == issue and _id(c["id"], "comment")
-            and not c.get("restricted") for c in comments))
-    require(len({c["id"] for c in comments}) == len(comments)
-            and len({r["id"] for r in runs}) == len(runs))
+    comments = _comment_history(get, base, issue)
+    require(len({r["id"] for r in runs}) == len(runs))
     signal = receipt(card, lead, user, runs, comments, since, now)
     if not signal and (next_since or failure_since) and START in (card.get("description") or ""):
         _, owner, review, items = parse(card["description"])
@@ -209,8 +241,8 @@ class Pickup(NativeSource):
         lead = self._get("/api/agents/" + self.lead, dict)
         require(lead["workspace_id"] == self._workspace and lead["id"] == self.lead
                 and lead["archived_at"] is None, "lead_unconfirmed")
-        status, found = inspect(lambda path, headers=(): self._request(
-            "GET", path, incomplete_headers=headers), card, self.lead, self._user_id,
+        status, found = inspect(lambda path, headers=(), **kwargs: self._request(
+            "GET", path, incomplete_headers=headers, **kwargs), card, self.lead, self._user_id,
             self.since, datetime.now(timezone.utc), getattr(self, "next_since", None),
             getattr(self, "failure_since", None))
         require(status == "candidate" and found == self.signal, "pickup_changed")
@@ -504,11 +536,11 @@ def sweep(settings, registered, db_path, now, *, applying=True, guard=lambda: Tr
                       allow_private_http=base.get("allow_private_http", False))
     requests = 0
 
-    def get(path, headers=()):
+    def get(path, headers=(), *, response_headers=None):
         nonlocal requests
         requests += 1
         return http.request("GET", path, workspace_id=None if path == "/api/me" else ws,
-                            incomplete_headers=headers)
+                            incomplete_headers=headers, response_headers=response_headers)
 
     require(get("/api/me")["id"] == base["expected_user_id"], "identity_mismatch")
     report = dict(mode=mode, projects=0, open=0, inspected=0, busy=0, grace=0, checks=[], unknown=[])

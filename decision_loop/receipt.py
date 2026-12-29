@@ -57,7 +57,7 @@ class NativeMultica:
         if any(not _uuid(workspace) or not _uuid(role) for workspace, role in self.knowledge_roles.items()):
             raise ValueError("Knowledge roles must bind workspace and Agent UUIDs")
 
-    def _json(self, *args, expect, content=None):
+    def _json(self, *args, expect, content=None, cursor=None):
         try:
             # The CLI removes one final LF from stdin. Bytes preserve UTF-8 and
             # line endings equally on Windows and Unix.
@@ -74,6 +74,16 @@ class NativeMultica:
         if expect is list and any(marker in result.stderr.lower() for marker in
                                   (b"next thread cursor", b"next reply cursor", b"truncated")):
             raise NativeReceiptError(f"{args[0]} {args[1]} returned incomplete history")
+        if cursor is not None:
+            for line in result.stderr.decode("utf-8", errors="replace").splitlines():
+                if "next comment cursor" in line.lower():
+                    match = re.fullmatch(r"Next comment cursor: --before (\S+) --before-id (\S+)", line)
+                    if not match or cursor or not _timestamp(match[1]) or not _uuid(match[2]):
+                        raise NativeReceiptError("Invalid comment cursor")
+                    cursor.extend(match.groups())
+            if not cursor and any(hint in result.stderr.lower() for hint in
+                                  (b"were omitted", b"ancestor budget", b"--before-id")):
+                raise NativeReceiptError("Incomplete original Issue comments")
         try:
             data = json.loads(result.stdout)
         except ValueError as exc:
@@ -126,12 +136,41 @@ class NativeMultica:
         return _scoped_runs(context, self._json("issue", "runs", context.issue_id, expect=list))
 
     def comments(self, context):
-        rows = self._json("issue", "comment", "list", context.issue_id, "--full", expect=list)
-        if any(row.get("issue_id") != context.issue_id or not _uuid(row.get("id"))
-               or "parent_id" not in row or row.get("folded_count", 0) or row.get("content_truncated")
-               for row in rows) or len({r["id"] for r in rows}) != len(rows):
-            raise NativeReceiptError("Incomplete original Issue comments")
-        return rows
+        # --full disables folding. Only the paired stderr cursor pages back.
+        args = ("issue", "comment", "list", context.issue_id, "--full", "--limit", "200")
+        history, seen, before, previous = {}, set(), (), None
+        for _ in range(40):
+            cursor = []
+            page = self._json(*args, *before, expect=list, cursor=cursor)
+            ids = set()
+            for row in page:
+                key = row.get("id")
+                if (row.get("issue_id") != context.issue_id or not _uuid(key) or key in ids
+                        or row.get("restricted", False) is not False
+                        or "parent_id" not in row or row.get("folded_count") or row.get("thread_folded")
+                        or row.get("content_truncated") or (key in history and history[key] != row)):
+                    raise NativeReceiptError("Incomplete original Issue comments")
+                ids.add(key)
+                history[key] = row  # Native pages can repeat ancestors.
+            if not cursor:
+                if (before and not page) or any(r["parent_id"] is not None and
+                        (not _uuid(r["parent_id"]) or r["parent_id"] not in history) for r in history.values()):
+                    raise NativeReceiptError("Incomplete original Issue comments")
+                return list(history.values())
+            stamp, key = cursor
+            created = history[key].get("created_at") if key in ids else None
+            if key in seen or not _timestamp(created):
+                raise NativeReceiptError("Invalid comment cursor")
+            instant = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            # JSON can omit subseconds. Keep the original cursor for the next request.
+            visible = instant if "." in created else instant.replace(microsecond=0)
+            if (datetime.fromisoformat(created.replace("Z", "+00:00")) != visible
+                    or (previous is not None and (instant, key) >= previous)):
+                raise NativeReceiptError("Invalid comment cursor")
+            seen.add(key)
+            previous = (instant, key)
+            before = ("--before", stamp, "--before-id", key)
+        raise NativeReceiptError("Incomplete original Issue comments")
 
     def add_comment(self, context, key, content, steer_run_id=None):
         args = ["issue", "comment", "add", context.issue_id, "--content-stdin", "--idempotency-key", key]
@@ -144,7 +183,7 @@ class NativeMultica:
 
 def _scoped_runs(context, rows):
     if (any(row.get("issue_id") != context.issue_id or row.get("workspace_id") != context.workspace_id
-            or not _uuid(row.get("id")) for row in rows) or len({r["id"] for r in rows}) != len(rows)):
+            or row.get("restricted", False) is not False or not _uuid(row.get("id")) for row in rows) or len({r["id"] for r in rows}) != len(rows)):
         raise NativeReceiptError("Issue Run history does not match the original scope")
     return rows
 
@@ -278,6 +317,8 @@ def result_receipt(checkpoint, multica, report, *, reconcile_only=False):
               "admission": (previous or {}).get("admission"), "steer_run_id": (previous or {}).get("steer_run_id")}
 
     def reconcile(rows, runs):
+        if any(r.get("restricted", False) is not False for r in (*rows, *runs)):
+            raise NativeReceiptError("Restricted original Issue history")
         marker = f"`{_MARKER}{receipt_id}`"
         candidates = [r for r in rows if r.get("id") == result["comment_id"]
                       or (isinstance(r.get("content"), str) and marker in r["content"].splitlines()[:2])]

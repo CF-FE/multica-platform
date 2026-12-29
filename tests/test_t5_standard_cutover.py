@@ -162,6 +162,8 @@ class StandardCutover(unittest.TestCase):
 
         def read(workspace,*args):
             self.assertEqual(workspace, None if args[:2] == ("issue", "get") else issue["workspace_id"])
+            if args[:2] == ("issue", "comment"):
+                self.assertEqual(args[2:], ("list", issue["id"], "--thread", PARENT, "--full"))
             return {"issue get":issue, "project get":fixture.project,
                     "issue comment":rows}[" ".join(args[:2])]
 
@@ -175,6 +177,11 @@ class StandardCutover(unittest.TestCase):
                          fixture.draft)
         result = asyncio.run(prepare_card("DEV-9",parent=PARENT,decisions=decisions,read=read))
         self.assertEqual(result["submit_job"]["job_id"],fixture.draft["job_id"])
+        for field in ("restricted", "folded_count", "thread_folded", "content_truncated"):
+            rows[0][field] = True
+            with self.assertRaisesRegex(Unverified, "thread_incomplete"):
+                asyncio.run(prepare_card("DEV-9", parent=PARENT, decisions=decisions, read=read))
+            del rows[0][field]
         issue["status"]="done"
         with self.assertRaisesRegex(Unverified,"inactive_issue"):
             asyncio.run(prepare_card("DEV-9",parent=PARENT,decisions=decisions,read=read))

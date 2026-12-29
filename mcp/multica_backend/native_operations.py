@@ -595,7 +595,7 @@ class NativeOperations:
             headers = {before_header: None, id_header: None}
             page = _array(self._http.request(
                 "GET", f"{path}?{urlencode(query)}", workspace_id=workspace_id,
-                incomplete_headers=("X-Comments-Truncated",), response_headers=headers,
+                incomplete_headers=("X-Comments-Truncated", "X-Comments-Context-Incomplete"), response_headers=headers,
             ))
             page_rows = [_thread_comment(row, issue_id) for row in page]
             page_roots = [row for row in page_rows if row["parent_id"] is None]
@@ -1107,7 +1107,7 @@ def _doc_run(value):
 def _thread_comment(value, issue_id):
     row = _object(value)
     _scope(row, issue_id=issue_id)
-    if (row.get("content_truncated", False) is not False or row.get("folded_count", 0) != 0):
+    if (row.get("thread_folded") or row.get("content_truncated", False) is not False or row.get("folded_count", 0) != 0):
         raise NativeOperationError("incomplete_thread")
     if "parent_id" not in row or not isinstance(row.get("content"), str):
         raise NativeOperationError("native_schema_drift")

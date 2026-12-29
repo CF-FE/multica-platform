@@ -35,10 +35,13 @@ def read_receipt(http: NativeHTTP, issue: IssueReference, *, job_id: str, payloa
                 "issue_id": issue.issue_id, "coordinator_id": coordinator_id}
     try:
         rows = _read_rows(http, issue, "comments?roots_only=true",
-                          incomplete_headers=("X-Comments-Truncated", "X-Multica-Next-Before"))
+                          incomplete_headers=("X-Comments-Truncated", "X-Multica-Next-Before",
+                                              "X-Multica-Next-Before-Id", "X-Comments-Context-Incomplete"))
         receipts = []
         for row in rows:
             _match_id(row, "issue_id", issue.issue_id, "intake_comment")
+            if row.get("content_truncated"):
+                raise NativeHTTPError("intake_comment", "incomplete_response")
             if (row.get("author_type") != "agent" or row.get("author_id") != coordinator_id
                     or row.get("type") != "comment" or "parent_id" not in row or row["parent_id"] is not None
                     or row.get("deleted_at") is not None):

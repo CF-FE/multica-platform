@@ -56,8 +56,11 @@ async def _read_origin(issue, parent, instance_id, read):
     if parent is None:
         return project, issue, None
     require(_uuid(parent), "parent")
-    rows = await asyncio.to_thread(read, workspace, "issue", "comment", "list", issue["id"], "--thread", parent)
-    require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows), "thread_incomplete")
+    rows = await asyncio.to_thread(read, workspace, "issue", "comment", "list", issue["id"], "--thread", parent, "--full")
+    require(isinstance(rows, list) and rows and all(
+        isinstance(row, dict) and row.get("restricted", False) is False
+        and row.get("content_truncated", False) is False and not row.get("folded_count")
+        and not row.get("thread_folded") for row in rows), "thread_incomplete")
     # The CLI omits null deleted_at. The Worker independently reads the native thread.
     thread = dict(complete=True, workspace_id=workspace, project_id=project_id, issue_id=issue["id"],
                   instance_id=instance_id, thread_id=parent,

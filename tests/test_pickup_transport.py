@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 from test_unblock_native import COORDINATOR, ISSUE, PROJECT, RULE, RUN, SUPPLIER, THREAD, USER, WS
-from unblock.pickup import sweep
+from unblock.pickup import NativeSourceError, _comment_history, sweep
 from unblock.wakeup_gate import gate
 
 
@@ -660,7 +660,7 @@ class PickupTransportTest(unittest.TestCase):
 
     def test_preview_observes_but_never_claims_or_writes(self):
         result = self.tick(applying=False)
-        self.assertIn(("GET", f"/api/issues/{ISSUE}/comments"), self.requests)
+        self.assertIn(("GET", f"/api/issues/{ISSUE}/comments?limit=200"), self.requests)
         self.assertEqual([c["status"] for c in result["checks"]], ["preview"])
         self.appointment_read.assert_not_called()
         self.assertEqual(self.posts, [])
@@ -839,7 +839,7 @@ class PickupTransportTest(unittest.TestCase):
         self.tick(12)
         after = self.requests[requests_before:]
         self.assertEqual(len(self.posts), 1)
-        self.assertNotIn(("GET", f"/api/issues/{ISSUE}/comments"), after)
+        self.assertNotIn(("GET", f"/api/issues/{ISSUE}/comments?limit=200"), after)
 
     def test_skip_private_project_stale_source_and_untrusted_actor(self):
         self.project["visibility"] = "private"
@@ -887,3 +887,45 @@ class PickupTransportTest(unittest.TestCase):
         self.tick()
         self.assertEqual(self.posts, [])
         self.assertEqual(self.claims(), [])
+
+class CommentHistoryTest(unittest.TestCase):
+    def test_older_page_and_repeated_ancestor(self):
+        root = dict(issue_id=ISSUE, id=THREAD, parent_id=None)
+        early = dict(root, id=RETURN, content="STOP")
+        page = [root] + [dict(root, id=str(UUID(int=i)), parent_id=THREAD) for i in range(500, 700)]
+        page[1]["created_at"] = "2026-12-01T12:00:00Z"
+        def get(path, *, response_headers):
+            query = parse_qs(urlsplit(path).query)
+            self.assertEqual(query["limit"], ["200"])
+            if "before" in query:
+                self.assertEqual(query["before_id"], [page[1]["id"]])
+                self.assertEqual(query["before"], ["2026-12-01T12:00:00.123456Z"])
+                return older
+            response_headers.update({"X-Comments-Truncated": "true",
+                                     "X-Multica-Next-Before": "2026-12-01T12:00:00.123456Z",
+                                     "X-Multica-Next-Before-Id": page[1]["id"]})
+            return page
+        older = [root, early]
+        rows = _comment_history(get, "/api/issues/" + ISSUE, ISSUE)
+        self.assertEqual(len(rows), 202)
+        self.assertIn(early, rows)
+        for older in ([], [dict(root, content="changed")], [dict(early, content_truncated=True)]):
+            with self.assertRaises(NativeSourceError):
+                _comment_history(get, "/api/issues/" + ISSUE, ISSUE)
+
+    def test_cursor_must_match_row_and_move_back(self):
+        stamp = "2026-12-11T00:00:00.123456Z"
+        def check(created, second):
+            keys = iter([502, second, None])
+            def get(path, *, response_headers):
+                key = next(keys)
+                if key is None:
+                    return [dict(issue_id=ISSUE, id=RETURN, parent_id=None, content="STOP")]
+                uid = str(UUID(int=key))
+                response_headers.update({"X-Multica-Next-Before": stamp, "X-Multica-Next-Before-Id": uid})
+                return [dict(issue_id=ISSUE, id=uid, parent_id=None, created_at=created)]
+            return _comment_history(get, "/api/issues/" + ISSUE, ISSUE)
+        self.assertEqual(len(check(stamp, 501)), 3)
+        for created, key in ((stamp.replace("12-11", "12-20"), 501), (stamp, 502), (stamp, 503)):
+            with self.assertRaises(NativeSourceError):
+                check(created, key)

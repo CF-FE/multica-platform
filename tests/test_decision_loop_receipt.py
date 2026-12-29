@@ -214,7 +214,7 @@ class NativeCommandTest(unittest.TestCase):
                 data = dict(id=ROLE, workspace_id=WORKSPACE)
             elif args == ["issue", "runs", ISSUE]:
                 data = fixture.history
-            elif args == ["issue", "comment", "list", ISSUE, "--full"]:
+            elif args == ["issue", "comment", "list", ISSUE, "--full", "--limit", "200"]:
                 data = fixture.rows
             else:
                 self.assertEqual(args[:6], ["issue", "comment", "add", ISSUE,
@@ -243,3 +243,46 @@ class NativeCommandTest(unittest.TestCase):
         with patch("decision_loop.receipt.subprocess.run", return_value=partial):
             with self.assertRaisesRegex(NativeReceiptError, "incomplete history"):
                 self.make_adapter().comments(ReceiptContext(WORKSPACE, ISSUE, LEAD, RUN, None))
+
+    def test_restricted_history_never_claims_or_posts(self):
+        fixture = MulticaFixture()
+        fixture.rows[0]["restricted"] = True
+        with patch.object(Checkpoint, "claim") as claim:
+            with self.assertRaises(NativeReceiptError):
+                result_receipt(self.checkpoint, fixture, REPORT)
+            claim.assert_not_called()
+        self.assertEqual(fixture.posts, [])
+
+    def test_history_pages_repeat_ancestors_and_preserve_early_stop(self):
+        context = MulticaFixture().context
+        root = MulticaFixture().rows[0]
+        early = dict(root, id=COMMENT, content="STOP")
+        page = [root] + [dict(root, id=str(UUID(int=n)), parent_id=PARENT) for n in range(20, 220)]
+        page[1]["created_at"] = NOW
+        stamp = NOW.replace("Z", ".123456Z")
+        hint = f"Next comment cursor: --before {stamp} --before-id {page[1]['id']}\n"
+        def response(rows, stderr=""):
+            return CompletedProcess([], 0, stdout=json.dumps(rows).encode(), stderr=stderr.encode())
+        first = response(page, hint + "Note: older comments were omitted by the response cap.")
+        with patch("decision_loop.receipt.subprocess.run", side_effect=[first, response([root, early])]) as cli:
+            rows = self.make_adapter().comments(context)
+            self.assertEqual(len(rows), 202)
+            self.assertIn(early, rows)
+            self.assertEqual(cli.call_args.args[0][-6:-2], ["--before", stamp, "--before-id", page[1]["id"]])
+        newer = dict(root, id=str(UUID(int=300)), created_at=NOW)
+        for replies in ([response(page, hint.replace("11-30", "11-20")), response([early])],
+                        [first, response([newer], hint.replace(page[1]["id"], newer["id"])), response([early])],
+                        [first, first], [first, response([dict(root, content="changed")])],
+                        [response([root], "Note: older comments were omitted by the response cap.")],
+                        [response([dict(root, restricted=True)])],
+                        [response([dict(root, thread_folded=True)])], [response(page[1:])]):
+            with patch("decision_loop.receipt.subprocess.run", side_effect=replies):
+                with self.assertRaises(NativeReceiptError):
+                    self.make_adapter().comments(context)
+
+    def test_restricted_run_is_not_complete_history(self):
+        rows = [run(RUN, LEAD, restricted=True)]
+        reply = CompletedProcess([], 0, stdout=json.dumps(rows).encode(), stderr=b"")
+        with patch("decision_loop.receipt.subprocess.run", return_value=reply):
+            with self.assertRaises(NativeReceiptError):
+                self.make_adapter().runs(MulticaFixture().context)
