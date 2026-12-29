@@ -1,9 +1,10 @@
 [Unit]
-Description=Poll registered Multica runs
+Description=Wake registered Multica runs on demand
+ConditionPathExists=/var/lib/multica-run-reporter/armed
 
 [Timer]
-OnBootSec=1min
-OnUnitInactiveSec=1min
+OnActiveSec=1min
+RemainAfterElapse=no
 AccuracySec=5s
 Unit=multica-run-reporter.service
 

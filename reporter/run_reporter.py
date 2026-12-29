@@ -17,6 +17,7 @@ from uuid import UUID
 
 ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 TERMINAL = {"failed", "cancelled", "completed"}
+WAITING = 75  # Successful scan with nonterminal Runs, for the managed unit only.
 BATCHES = "/observations/batches"
 
 
@@ -182,6 +183,10 @@ def deliver(api, headers, original):
     receipt = request(api + BATCHES + "/" + batch["batch_id"], headers, lookup=True, timeout=65)
     if receipt is None:
         receipt = request(api + BATCHES, headers, body=original, timeout=65)
+    return validate_receipt(batch, receipt)
+
+
+def validate_receipt(batch, receipt):
     event_id = batch["events"][0]["event_id"]
     if (not isinstance(receipt, dict) or receipt.get("persisted") is not True
             or receipt.get("source_id") != batch["source_id"] or receipt.get("batch_id") != batch["batch_id"]
@@ -191,6 +196,25 @@ def deliver(api, headers, original):
             or not re.fullmatch(r"0|[1-9][0-9]{0,18}", receipt["watermark"])):
         raise Problem("receipt does not confirm the exact batch and event")
     return receipt
+
+
+def needs_scan(db, cfg):
+    """Check the whole ledger, including registrations removed since the last scan."""
+    binding = encode({k: v for k, v in cfg.items() if k != "watches"})
+    if db.execute("SELECT binding FROM scope WHERE id=1").fetchone() != (binding,):
+        raise Problem("database belongs to a different source, endpoint or project")
+    watches = {w["run_id"]: encode(w) for w in cfg["watches"]}
+    for run, registration, original, receipt, conflict in db.execute(
+            "SELECT run_id, registration, original, receipt, conflict FROM outbox"):
+        if run in watches and registration != watches[run]:
+            raise Problem("registration differs from frozen observation")
+        if receipt is None or conflict is not None:
+            if run not in watches:
+                raise Problem("removed registration has pending delivery or conflict; reconcile the original batch")
+            continue
+        validate_receipt(json.loads(original), json.loads(receipt))
+        watches.pop(run, None)
+    return bool(watches)
 
 
 def cycle(db, cfg, multica_headers, mailbox_headers):
@@ -204,6 +228,7 @@ def cycle(db, cfg, multica_headers, mailbox_headers):
         if db.execute("SELECT binding FROM scope WHERE id=1").fetchone()[0] != binding:
             raise Problem("database belongs to a different source, endpoint or project")
     errors = 0
+    waiting = False
     for watch in cfg["watches"]:
         run_id = watch["run_id"]
         stage = "Multica"
@@ -213,6 +238,7 @@ def cycle(db, cfg, multica_headers, mailbox_headers):
             if row is None:
                 original = observe(cfg, watch, multica_headers)
                 if original is None:
+                    waiting = True
                     continue
                 with db:
                     db.execute("INSERT INTO outbox(run_id, registration, original) VALUES(?,?,?)",
@@ -236,23 +262,51 @@ def cycle(db, cfg, multica_headers, mailbox_headers):
                     db.execute("UPDATE outbox SET conflict=? WHERE run_id=?", (str(exc), run_id))
             print(f"{stage} run={run_id} {exc}", file=sys.stderr)
             errors += 1
-    return int(bool(errors))
+    return 1 if errors else WAITING if waiting else 0
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--database", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--arm", action="store_true", help="Bind the verified registration locally, without network I/O")
+    mode.add_argument("--managed", action="store_true", help="Scan an armed registration until settled")
     args = parser.parse_args()
     os.umask(0o077)
-    cfg = load_config(args.config)
-    reader = {"Authorization": "Bearer " + credential("multica.token"), "X-Workspace-ID": cfg["workspace_id"]}
-    sender = {"Authorization": "Bearer " + credential("mailbox.token"), "Content-Type": "application/json"}
-    # A concurrent manual invocation must not race a timer through capture/confirmation.
+    # Registration and scans share one lock. No credentials or network are needed to arm.
     with Path(str(args.database) + ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        cfg = load_config(args.config)
+        marker = args.database.with_name("armed")
+        signature = hashlib.sha256(encode(cfg)).hexdigest()
+        if args.arm:
+            pending = bool(cfg["watches"])
+            if args.database.exists():
+                with closing(sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                    pending = needs_scan(db, cfg)
+            if not pending:
+                marker.unlink(missing_ok=True)
+                print("idle: no unsettled registrations")
+                return 0
+            draft = marker.with_suffix(".new")
+            draft.write_text(signature)
+            draft.replace(marker)
+            return 0
+        if args.managed:
+            if not marker.exists():
+                return 0
+            if marker.read_text() != signature:
+                raise Problem("registration changed; verify both registrations and arm again")
+        reader = {"Authorization": "Bearer " + credential("multica.token"), "X-Workspace-ID": cfg["workspace_id"]}
+        sender = {"Authorization": "Bearer " + credential("mailbox.token"), "Content-Type": "application/json"}
         with closing(sqlite3.connect(args.database)) as db:
-            return cycle(db, cfg, reader, sender)
+            result = cycle(db, cfg, reader, sender)
+            if args.managed and result == 0:
+                if needs_scan(db, cfg):
+                    raise Problem("unsettled registration after scan")
+                marker.unlink()
+        return result if args.managed or result != WAITING else 0
 
 
 if __name__ == "__main__":

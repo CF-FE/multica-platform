@@ -123,17 +123,95 @@ class RunReporterTest(unittest.TestCase):
         self.lookup_error = None
         self.lose_reply = self.hide_receipt = self.post_conflict = False
 
-    def poll(self, ok):
+    def poll(self, ok, *mode):
         (self.root / "config.json").write_text(json.dumps(self.settings))
         result = subprocess.run([sys.executable, "-B", str(SCRIPT), "--config", str(self.root / "config.json"),
-                                 "--database", str(self.root / "state.sqlite3")],
+                                 "--database", str(self.root / "state.sqlite3"), *mode],
                                 env={**os.environ, "CREDENTIALS_DIRECTORY": str(self.root),
                                      "SSL_CERT_FILE": str(self.cert)}, capture_output=True, text=True)
         output = result.stdout + result.stderr
         self.assertNotIn("PRIVATE ERROR CONTENT", output)
         self.assertNotIn("fixture-source", output)
         self.assertEqual(result.returncode == 0, ok, output)
+        self.exit_code = result.returncode
         return output
+
+    def test_managed_lifecycle_and_new_registration(self):
+        marker = self.root / "armed"
+        self.poll(True, "--managed")
+        self.poll(True, "--arm")
+        self.assertEqual(self.requests, [])
+        self.run["status"] = "running"
+        self.poll(False, "--managed")
+        self.assertEqual(self.exit_code, 75)
+        self.assertTrue(marker.exists())
+        self.run["status"] = "completed"
+        self.lose_reply = True
+        self.poll(False, "--managed")
+        self.assertEqual(self.exit_code, 1)
+        self.assertTrue(marker.exists())
+        self.lose_reply = False
+        self.poll(True, "--managed")
+        self.assertFalse(marker.exists())
+        self.assertEqual(len(self.posts), 1)
+        self.requests.clear()
+        self.poll(True, "--managed")
+        self.poll(True, "--arm")
+        self.poll(True, "--managed")
+        self.assertEqual(self.requests, [])
+        self.assertFalse(marker.exists())
+        self.settings["watches"].append(dict(self.watch, run_id=OTHER))
+        self.runs.append(dict(self.run, id=OTHER))
+        self.poll(True, "--arm")
+        self.poll(True, "--managed")
+        self.assertEqual(len(self.posts), 2)
+        self.assertFalse(marker.exists())
+
+    def test_conflict_and_changed_registration_never_disarm_or_resend(self):
+        self.poll(True, "--arm")
+        self.settings["watches"][0]["task_id"] = "different"
+        self.poll(False, "--managed")
+        self.assertEqual(self.requests, [])
+        self.poll(True, "--arm")
+        self.post_conflict = True
+        self.poll(False, "--managed")
+        self.requests.clear()
+        self.poll(False, "--managed")
+        self.assertEqual(self.requests, [])
+        self.assertTrue((self.root / "armed").exists())
+        self.assertEqual(len(self.posts), 1)
+
+    def test_invalid_stored_receipt_cannot_disarm(self):
+        self.poll(True)
+        with sqlite3.connect(self.root / "state.sqlite3") as db:
+            db.execute("UPDATE outbox SET receipt=?", (b'{}',))
+        self.requests.clear()
+        self.poll(False, "--arm")
+        self.assertEqual(self.requests, [])
+
+    def test_withdrawn_pending_or_conflict_cannot_replace_marker_or_retire(self):
+        marker = self.root / "armed"
+        self.poll(True, "--arm")
+        original = marker.read_bytes()
+        self.lookup_error = (503, {})
+        self.poll(False, "--managed")
+        self.settings["watches"] = []
+        self.requests.clear()
+        for conflict in (None, "quarantined"):
+            with sqlite3.connect(self.root / "state.sqlite3") as db:
+                db.execute("UPDATE outbox SET conflict=?", (conflict,))
+            marker.write_bytes(original)
+            self.poll(False, "--arm")
+            self.assertEqual(marker.read_bytes(), original)
+            self.poll(False, "--managed")
+            # An old pending row surfaces after an otherwise valid arming.
+            import hashlib
+            marker.write_text(hashlib.sha256(json.dumps(self.settings, sort_keys=True,
+                              separators=(",", ":")).encode()).hexdigest())
+            self.poll(False, "--managed")
+            self.assertTrue(marker.exists())
+        self.assertEqual(self.requests, [])
+        self.assertEqual(self.posts, [])
 
     def test_lost_reply_reopens_database_and_confirms_without_reposting_or_rereading_run(self):
         self.lose_reply = True

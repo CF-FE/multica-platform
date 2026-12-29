@@ -1,6 +1,6 @@
 # 腾讯云 Multica Run 终态补报
 
-补报器每分钟检查已登记的具体 Run。发现 `failed`、`cancelled` 或 `completed` 时，它向 Task Mailbox 的原任务时间线写入一条带原生证据的 `task/activity`。协调员可据此回查交付物，再沿原 job 发布结果。[汇报约定](https://github.com/CF-FE/multica-4-dot/blob/ddda1ca4d5828893203d5039815db302144d711f/docs/archive/%E5%B7%A5%E4%BD%9C%E6%B5%81%E4%B8%8E%E6%8E%A5%E7%BB%AD/workflow-reporting.md) · [采纳的 ADR](https://github.com/CF-FE/task-mailbox-mcp/blob/main/docs/decisions/001-task-collaboration-platform.md)
+双登记核对后由维护者启用补报。仅在有未结登记时每分钟复查，全部核销后休眠。发现 `failed`、`cancelled` 或 `completed` 时，它向 Task Mailbox 的原任务时间线写入一条带原生证据的 `task/activity`。协调员可据此回查交付物，再沿原 job 发布结果。[汇报约定](https://github.com/CF-FE/multica-4-dot/blob/ddda1ca4d5828893203d5039815db302144d711f/docs/archive/%E5%B7%A5%E4%BD%9C%E6%B5%81%E4%B8%8E%E6%8E%A5%E7%BB%AD/workflow-reporting.md) · [采纳的 ADR](https://github.com/CF-FE/task-mailbox-mcp/blob/main/docs/decisions/001-task-collaboration-platform.md)
 
 ## 本轮试点与实测
 
@@ -55,13 +55,13 @@ Multica v0.11.0 的普通账号 PAT 继承账号权限，workspace member 仍能
 
 首次部署由数据库所有者通过 `psql` 执行 `projection.sql`，传入 `workspace_id`、`project_id` 和专用数据库密码的 `reader_verifier`。用受控 stdin 提供 SCRAM verifier。数据库凭据放入 `/etc/multica-run-reader/pgpass`。读取容器仅接收本机 HTTP bearer 的摘要 `http.sha256`，摘要按完整 `Authorization` 值（含 `Bearer ` 前缀）计算。两个文件均置于宿主机 root 独占的目录，由 Compose 单文件只读挂载，容器 UID 65532 可读。HTTP bearer 原文只交给 systemd 补报服务。 [PostgreSQL 17 psql](https://www.postgresql.org/docs/17/app-psql.html)
 
-把 `deployment/run-reader` 的四个文件安装到宿主机私有部署目录，首次构建时从该目录执行 `sudo docker compose -p multica-run-reader up -d --build reader`。使用已核准的 PG17 基础镜像，可通过 `POSTGRES_IMAGE` 固定本机镜像版本。签名 Debian 包构建可经 `DEBIAN_MIRROR` 使用云主机镜像源。首次启动成功后把补报器 `multica_origin` 指向该回环端口。优先启动 timer 并观察其首次自然调度。
+把 `deployment/run-reader` 的四个文件安装到宿主机私有部署目录，首次构建时从该目录执行 `sudo docker compose -p multica-run-reader up -d --build reader`。使用已核准的 PG17 基础镜像，可通过 `POSTGRES_IMAGE` 固定本机镜像版本。签名 Debian 包构建可经 `DEBIAN_MIRROR` 使用云主机镜像源。首次启动成功后把补报器 `multica_origin` 指向该回环端口。按下节核验双登记后启用。
 
 ### 登记、撤销与升级
 
-- 新登记由同一组原生 ID 贯通两处。用官方 API 核同一 workspace/project 内的 Issue UUID 和完整 Run UUID。由数据库所有者向 `run_reporter.registrations(issue_id, run_id)` 写入同一对 ID，再把这对 ID 和已核的信箱 `task_id`、可选 `job_id` 一起加入补报 `watches`。以专用身份 GET 核对两处后恢复巡检。新的重跑登记新的 Run UUID。
-- 撤销时先停止 timer 与在途 oneshot。若已产生待发或回执不明的批次，先按原批次 GET 对账并记录；需要阻止未发件时保留原 SQLite 行，从 `watches` 移除这对 ID，同时由数据库所有者删除对应的视图登记，最后恢复其余巡检。单独删视图登记只影响源查询，已经落盘的待发件由 `watches` 控制。信箱已接收的事实继续留在台账和信箱。
-- Multica 升级前暂停补报，保存 SQLite，在目标版本检查 `issue`、`project`、`agent`、`agent_task_queue` 的列、归属关系和官方 Run 历史的可见规则。视图依赖可能影响字段删除或类型变更，先在维护环境试跑数据库迁移。若字段或语义变化，更新投影后以少量登记件对照官方 API 的 ID、范围、状态和时间，并重验拒绝用例。若需拆除 Multica 的 Docker 网络，先停止并移除读取容器，再随网络恢复。核对投影和同源回执后恢复 timer。
+- 新增、撤销或修改前执行下文暂停步骤，核实两个 unit 已停。新登记由同一组原生 ID 贯通两处。用官方 API 核同一 workspace/project 内的 Issue UUID 和完整 Run UUID。由数据库所有者向 `run_reporter.registrations(issue_id, run_id)` 写入同一对 ID，再把这对 ID 和已核的信箱 `task_id`、可选 `job_id` 一起加入补报 `watches`。以专用身份 GET 核对两处，再执行下文启用命令并读回，三步一起完成。只改配置不会触发补报。新的重跑登记新的 Run UUID。
+- 撤销时先暂停两项 unit。若已产生待发或回执不明的批次，先按原批次 GET 对账并记录；需要阻止未发件时保留原 SQLite 行，从 `watches` 移除这对 ID，同时由数据库所有者删除对应的视图登记，尚有未结登记时按新配置重新启用，否则清除旧标记。单独删视图登记只影响源查询，已经落盘的待发件由 `watches` 控制。信箱已接收的事实继续留在台账和信箱。
+- Multica 升级前暂停补报，保存 SQLite，在目标版本检查 `issue`、`project`、`agent`、`agent_task_queue` 的列、归属关系和官方 Run 历史的可见规则。视图依赖可能影响字段删除或类型变更，先在维护环境试跑数据库迁移。若字段或语义变化，更新投影后以少量登记件对照官方 API 的 ID、范围、状态和时间，并重验拒绝用例。若需拆除 Multica 的 Docker 网络，先停止并移除读取容器，再随网络恢复。核对投影和同源回执后，仅对未结登记重新启用。
 
 ## 信箱与生产核验
 
@@ -69,10 +69,23 @@ Multica v0.11.0 的普通账号 PAT 继承账号权限，workspace member 仍能
 
 **信箱所有者**在 jp-vps 的 `TASK_PLATFORM_ACCESS_FILE` 按前述最小范围登记专用来源和 `token_sha256`。该身份只使用 HTTP 来源认证，项目查看权按收件方原授权办理。策略由写端在进程启动时加载。[授权实现](https://github.com/CF-FE/task-mailbox-mcp/blob/main/platform_service/access.py)
 
-读取授权到位后，启用 timer，观察首次自然触发并核对原件与回执。默认轮询间隔为前一轮结束后一分钟。服务账户无登录 shell，unit 的 capability 集合为空；可写持久目录为 `/var/lib/multica-run-reporter`，权限 `0700`。
+### 启用、休眠和恢复
+
+原服务账号无登录 shell，capability 集合为空。首次安装先用 `sudo install -d -m0700 -o multica-reporter -g multica-reporter /var/lib/multica-run-reporter` 创建私有目录。每次改登记或升级**先暂停**，防止恢复队列与配置变更交错。只停 timer 不能取消 service 的接续。
 
 ```sh
+sudo systemctl disable --now multica-run-reporter.timer
+sudo systemctl stop multica-run-reporter.service
+sudo systemctl show multica-run-reporter.{timer,service} -p ActiveState -p SubState
+```
+
+确认都已停止。保留原账、登记与待发件。核完两处登记、写入授权及历史原件后，有新件、待核批次或待恢复登记时执行以下命令。第一步在原锁内只读核对完整台账，若尚有待办，把配置摘要原子写入 `armed`，不访问网络或凭据。第二步让原 timer 在一分钟后启动一次，未结时系统重启也可恢复。两步成功并读回才算启用。登记变更后须重新核对和启用，摘要不匹配时拒绝投递。
+
+```sh
+sudo -u multica-reporter /usr/bin/python3 -IB /usr/local/lib/multica-run-reporter/run_reporter.py \
+  --config /etc/multica-run-reporter/config.json --database /var/lib/multica-run-reporter/state.sqlite3 --arm &&
 sudo systemctl enable --now multica-run-reporter.timer
+sudo systemctl show multica-run-reporter.{timer,service} -p ActiveState -p SubState -p Result -p ExecMainStatus
 sudo journalctl -u multica-run-reporter.service -n 20 --no-pager
 sudo -u multica-reporter python3 - <<'PY'
 from pathlib import Path
@@ -86,7 +99,11 @@ with sqlite3.connect(db.as_uri() + '?mode=ro', uri=True) as conn:
 PY
 ```
 
-暂停用 `sudo systemctl disable --now multica-run-reporter.timer`，再用 `sudo systemctl stop multica-run-reporter.service` 停止在途扫描。保留数据库，恢复后能沿原 ID 对账。开发验证运行 `python3 -B -m unittest discover -s tests -v`，测试使用系统 OpenSSL 创建一次性回环证书。
+`--managed` 在已有凭据边界内执行。仍有非终态 Run 时退出码 75 记作成功，systemd 一分钟后继续。失败或隔离冲突返回失败并保留标记，按原号恢复，禁止因无回执直接另发。只有全部登记都已精确核销或已无登记，且原账没有遗留未决或冲突，才删除标记。撤销后也须执行第一步核账，已无待办时自动清除旧标记。若已移除的登记仍有待发或冲突，启用和自动休眠都会拒绝，原标记和原账保留，保持暂停并按原批次对账，禁止为清标记而重发。未加参数的单次扫描仍有写入能力，勿用作探针。
+
+核销后应见 `armed` 不存在、timer 和 service 都是 inactive，超过一分钟无新增调用。timer 仍可保持 enabled，启动条件不满足时跳过，重启也不会扫描。若两者已停但标记仍在，检查暂停记录、配置及日志，核实权限再按原登记恢复。回退时先暂停，恢复原脚本及两份 unit、执行 `systemctl daemon-reload`，沿原账核对在途并按原授权决定是否恢复旧轮询。不要用旧快照覆盖新回执。
+
+开发验证运行 `python3 -B -m unittest discover -s tests -v`，测试使用系统 OpenSSL 创建一次性回环证书。
 
 ## 共用运行镜像
 
