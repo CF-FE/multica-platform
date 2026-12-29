@@ -99,6 +99,39 @@ class TestPickupSignals(unittest.TestCase):
                 self.posts[-1] = dict(original, **change)
                 self.assertEqual(check(), "quiet")
 
+    def test_cross_thread_wait_linked_to_handoff_or_review(self):
+        def get(path, *args, **kwargs):
+            return self.runs if "/task-runs?" in path else self.posts
+
+        self.posts[2]["content"] = mention(LEAD) + " 请接回"
+        table = """<!-- coordination-checklist -->
+### 推进清单
+交付主责：甲
+| ID | 交付项 | 状态 | 主责 | 前置 | 下一步或恢复条件 | 依据 |
+| --- | --- | --- | --- | --- | --- | --- |
+| check | 交付 | 待接 | - | - | 核收 | - |
+<!-- /coordination-checklist -->"""
+        original = self.runs
+        for desc in ("", table):
+            self.card["description"] = desc
+            for idx, link, when in (
+                (0, {"trigger_comment_id": SECOND_ROOT}, 1),
+                (0, {"delivered_comment_ids": [SECOND_ROOT]}, 5),
+                (0, {"supplement_comment_ids": [SECOND_ROOT]}, 5),
+                (1, {"delivered_comment_ids": [SECOND_ROOT]}, 38),
+                (1, {"supplement_comment_ids": [SECOND_ROOT]}, 38),
+                (1, {"trigger_comment_id": SECOND_ROOT, "delivered_comment_ids": [HANDOFF]}, 29),
+            ):
+                with self.subTest(table=bool(desc), run=idx, link=link):
+                    self.posts[3:] = [post(SECOND_ROOT, None, MEMBER, None, when,
+                                           "另一分支等待审批", author_type="member")]
+                    self.runs = [dict(r) for r in original]
+                    self.assertEqual(inspect(get, self.card, LEAD, MEMBER, START,
+                                             START + timedelta(seconds=250))[0], "candidate")
+                    self.runs[idx].update(link)
+                    self.assertEqual(inspect(get, self.card, LEAD, MEMBER, START,
+                                             START + timedelta(seconds=250))[0], "quiet")
+
     def test_attached_return_stable_across_scan_time(self):
         signal = self.signal()
         self.assertEqual(signal["kind"], "return_handoff_missing")

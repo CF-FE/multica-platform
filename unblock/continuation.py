@@ -64,7 +64,7 @@ def waiting(text):
             or re.search(r"等待|待(?:审批|批复|许可|授权|确认|签核|决定)", text))
 
 
-def separate_waits(signal, comments, waits):
+def separate_waits(signal, comments, waits, runs):
     """Only a proven directed return can be independent of older waits on other roots."""
     if not signal or signal["kind"] != "directed_pickup_missing":
         return False
@@ -83,13 +83,23 @@ def separate_waits(signal, comments, waits):
     branch = chain(receipt)
     if not branch:
         return False
-    runs = {posts[key].get("source_task_id") for key in branch} - {None}
+    branch_runs = {posts[key].get("source_task_id") for key in branch} - {None}
+    # find_signal verified the handoff and receipt Runs. Either may have
+    # received a wait from a separate thread as a trigger or supplement.
+    pair = {signal["source_run_id"], posts[receipt["parent_id"]]["source_task_id"]}
+    inputs = set()
+    for run in runs:
+        if run["id"] in pair:
+            links = _links(run)
+            if links is None:
+                return False
+            inputs.update(links)
     for wait in waits:
         other = chain(wait)
-        if (not other or branch & other or _time(wait["created_at"]) >= _time(receipt["created_at"])
+        if (not other or (branch | inputs) & other or _time(wait["created_at"]) >= _time(receipt["created_at"])
                 or _stop_or_managed(wait["content"]) or re.search(_CARD_SCOPE, wait["content"])
-                or any(posts[key].get("source_task_id") in runs for key in other)
-                or any(ref in wait["content"] for ref in branch | runs)
+                or any(posts[key].get("source_task_id") in branch_runs for key in other)
+                or any(ref in wait["content"] for ref in branch | branch_runs)
                 or any(ref in posts[key]["content"] for key in branch for ref in other)):
             return False
     return True

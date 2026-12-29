@@ -1071,6 +1071,18 @@ class PickupTransportTest(unittest.TestCase):
         self.assertFalse(self.posts)
         self.assertFalse(self.claims())
         other["parent_id"] = None
+
+        def deliver_wait(*args):
+            result = real(*args)
+            if args[1] == "claim":
+                self.runs[1]["supplement_comment_ids"] = [ATTACHMENT]
+            return result
+
+        with patch("unblock.pickup.gate", deliver_wait):
+            self.assertEqual(self.tick()["checks"][0]["status"], "deferred")
+        self.assertFalse(self.posts)
+        self.assertFalse(self.claims())
+        del self.runs[1]["supplement_comment_ids"]
         self.tick()
         self.tick(181, release="restart")
         self.assertEqual([p["parent_comment_id"] for p in self.posts], [RETURN])

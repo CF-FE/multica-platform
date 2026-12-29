@@ -268,7 +268,7 @@ def inspect(get, card, lead, user, since, now, next_since=None, failure_since=No
              and not c.get("deleted_at") and continuation.waiting(c.get("content") or "")]
     if waits:
         signal = find_signal(card, lead, runs, comments, since, now, grace=0)
-        if not continuation.separate_waits(signal, comments, waits):
+        if not continuation.separate_waits(signal, comments, waits, runs):
             if rows is None:
                 return "quiet", None
             # Legacy permission checks distinguish a pending request from an absent one.
