@@ -202,17 +202,42 @@ def _parent_received(get, card, failed, now):
         return False
     # child_done identifies a rule, not one of its children. Require an exact
     # same-action receipt from the parent's current assignee, never a mention.
-    receipt = f"已接回失败子项 {card['id']} {failed['id']} 已核实并由我处理"
     comments = _comment_history(get, path, parent_id)
     replies = [c for c in comments if c.get("author_id") == owner and c.get("author_type") == "agent"
                and _time(c["created_at"]) >= _time(failed["completed_at"])]
     if not replies:
         return False
     latest = max(replies, key=lambda c: (_time(c["created_at"]), c["id"]))
-    if not _written_by_run(latest, eligible_runs.get(latest.get("source_task_id")), now):
+    run = eligible_runs.get(latest.get("source_task_id"))
+    if not run:
         return False
-    body = latest["content"].strip()
-    return body == receipt or (body.split(maxsplit=1) == ["/note", receipt])
+    # One parent Run may acknowledge a batch in one note or several. Never
+    # search past a withdrawal or accept a replay of the same child or Run.
+    pairs = {}
+    seen_runs = set()
+    for post in replies:
+        if post.get("source_task_id") != run["id"]:
+            if (_time(post["created_at"]) >= _time(run["started_at"])
+                    or failed["id"] in (post.get("content") or "")):
+                return False
+            continue
+        if not _written_by_run(post, run, now):
+            return False
+        lines = post["content"].strip().splitlines()
+        if lines[:1] == ["/note"]:
+            lines = lines[1:]
+        if not lines:
+            return False
+        for line in lines:
+            match = re.fullmatch(r"已接回失败子项 (\S+) (\S+) 已核实并由我处理", line)
+            if not match:
+                return False
+            child, source = match.groups()
+            if not _uuid(child) or not _uuid(source) or child in pairs or source in seen_runs:
+                return False
+            pairs[child] = source
+            seen_runs.add(source)
+    return pairs.get(card["id"]) == failed["id"]
 
 
 def inspect(get, card, lead, user, since, now, next_since=None, failure_since=None):

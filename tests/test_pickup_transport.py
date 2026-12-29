@@ -314,6 +314,41 @@ class PickupTransportTest(unittest.TestCase):
         self.assertEqual(self.tick(181)["checks"][0]["source_run"], RUN)
         self.assertEqual(len(self.posts), 1)
 
+    def test_batch_child_done_uses_each_exact_pair_across_one_or_more_posts(self):
+        parent, notice, reply, task = self.parent_recovery()
+        task.update(wakeup_system_rule="child_done", wakeup_id=RULE, trigger_comment_id=None,
+                    attribution=dict(precise=True, evidence=dict(kind="issue_wakeup", ref_id=RULE)))
+        sibling = dict(self.issue, id=ATTACHMENT)
+        other = str(UUID(int=80))
+        sibling_task = dict(self.runs[0], id=other, issue_id=ATTACHMENT, attribution=dict(
+            precise=True, evidence=dict(kind="issue_assignment", ref_id=ATTACHMENT)))
+        self.extra_issues[ATTACHMENT] = (sibling, [], [sibling_task], [])
+        first = reply["content"]
+        second = f"已接回失败子项 {ATTACHMENT} {other} 已核实并由我处理"
+        expected = {(ISSUE, RUN), (ATTACHMENT, other)}
+        def received():
+            report = self.tick(applying=False)
+            self.assertFalse(report["unknown"])
+            return {(r["issue"], r["source_run"]) for r in report.get("parent_received", [])}
+        for prefix in ("", "/note\n"):
+            reply["content"] = prefix + first + "\n" + second
+            self.assertEqual(received(), expected)
+        for extra in ("未接手", "请转交", first, second, second.replace(other, RUN),
+                      second.replace(ATTACHMENT, ISSUE), "说明", "/note", ""):
+            with self.subTest(extra=extra), patch.dict(reply, content=first + "\n" + second + "\n" + extra + "\n" + first.replace(ISSUE, USER).replace(RUN, PROJECT)):
+                self.assertFalse(received())
+        reply["content"] = first
+        later = dict(reply, id=str(UUID(int=81)), content=second)
+        self.extra_issues[PREVIOUS_CASE][1].append(later)
+        self.assertEqual(received(), expected)
+        for change in (dict(content=first), dict(content="撤回，无法接手"), dict(revision=2),
+                       dict(deleted_at=self.now.isoformat()), dict(source_task_id=RULE)):
+            with self.subTest(change=change), patch.dict(later, change):
+                self.assertFalse(received())
+        with patch.dict(reply, deleted_at=self.now.isoformat()):
+            self.assertNotIn((ISSUE, RUN), received())
+        self.assertFalse(self.posts)
+
     def test_parent_unavailable_or_sibling_busy_keeps_original_path(self):
         parent, notice, reply, task = self.parent_recovery()
         self.cut_comments.add(PREVIOUS_CASE)
