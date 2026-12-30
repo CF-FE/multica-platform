@@ -2,7 +2,7 @@
   "version": "project-packages/1",
   "workspace": "e25be43b-82b6-419d-9085-bb5c5700b1af",
   "project": "be3d81b3-9bbd-4b58-98f6-6180911cea96",
-  "revision": "4cca1f84bb1245ee93783c65f446b000c851dae2",
+  "revision": "7e2ebcc7fc3548fe881cb6fb3af6dc895ee818bc",
   "repository": "git@github.com:CF-FE/fanren-work.git",
   "packages": {
     "fanren-script": {
@@ -32,8 +32,8 @@
       "files": []
     },
     "fanren-audio": {
-      "tree": "a8f490a8b431f5741a83b3a6633750a1acd8516a93c451a0f66b180b9ef8afb7",
-      "review": "63d7efcead514762df6fbd4ecbbbe9e8a779e133bb1e9fc9f87da0a2ed5bbb72",
+      "tree": "0af7dc4281eb2a6562e591359e0445011152ee55b8a3e8a5fce030a9dd94030a",
+      "review": "46f819b650c0d9f031fae3bf2248360ab395a143b8eab94c745f6ee0c46ecf95",
       "files": []
     }
   },
@@ -69,6 +69,6 @@
   },
   "reader": {
     "path": "deployment/dsh-ops/fanren_skill_read.py",
-    "sha256": "053ecca2203c77bcb7807179f3033f534191d1c49f3002ec0cde3e8428afff0d"
+    "sha256": "c286a90ebd896417813990b697da17fb4a4dfc20a7ebb8da1df1769a94475ad6"
   }
 }
